@@ -1443,11 +1443,10 @@ class FeedSubscriptionManager(
             }
         }
         try {
-            relayPool.sendToRelayOrEphemeral(
-                SearchViewModel.DEFAULT_SEARCH_RELAY,
-                ClientMessage.req(subId, filter)
-            )
-            subManager.awaitEoseWithTimeout(subId, timeoutMs = 15_000)
+            // Same relays as the search screen (syb.lol + relay.ditto.pub); wait for both or timeout
+            val req = ClientMessage.req(subId, filter)
+            for (url in SearchViewModel.DEFAULT_SEARCH_RELAYS) relayPool.sendToRelayOrEphemeral(url, req)
+            subManager.awaitEoseCount(subId, SearchViewModel.DEFAULT_SEARCH_RELAYS.size, timeoutMs = 15_000)
             delay(2_000)
         } finally {
             collector.cancel()
