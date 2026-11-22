@@ -9,8 +9,9 @@ import androidx.lifecycle.viewModelScope
 import com.wisp.app.nostr.ClientMessage
 import com.wisp.app.nostr.Filter
 import com.wisp.app.nostr.LocalSigner
-import com.wisp.app.nostr.NostrEvent
 import com.wisp.app.nostr.NostrSigner
+import com.wisp.app.nostr.ProfileData
+import com.wisp.app.R
 import com.wisp.app.relay.RelayPool
 import com.wisp.app.repo.BlossomRepository
 import com.wisp.app.repo.EventRepository
@@ -22,8 +23,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 
 class ProfileViewModel(app: Application) : AndroidViewModel(app) {
     private val keyRepo = KeyRepository(app)
@@ -95,19 +94,29 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
 
     enum class ImageTarget { PICTURE, BANNER }
 
+    /** Set by Navigation (FeedViewModel.listWriter): the only place that signs your profile. */
+    var listWriter: ListWriter? = null
+
+    /** The profile the form was last filled from: Save sends only the fields that differ from it. */
+    private var startProfile: ProfileData? = null
+
+    private fun form() = ProfileForm(_name.value, _about.value, _picture.value, _nip05.value, _banner.value, _lud16.value)
+
+    private fun show(form: ProfileForm) {
+        _name.value = form.name
+        _about.value = form.about
+        _picture.value = form.picture
+        _nip05.value = form.nip05
+        _banner.value = form.banner
+        _lud16.value = form.lud16
+    }
+
     fun loadCurrentProfile(eventRepo: EventRepository, relayPool: RelayPool? = null) {
         val pubkeyHex = keyRepo.getPubkeyHex() ?: return
 
         // Load from cache immediately
-        val profile = eventRepo.getProfileData(pubkeyHex)
-        if (profile != null) {
-            _name.value = profile.displayName?.ifBlank { null } ?: profile.name ?: ""
-            _about.value = profile.about ?: ""
-            _picture.value = profile.picture ?: ""
-            _nip05.value = profile.nip05 ?: ""
-            _banner.value = profile.banner ?: ""
-            _lud16.value = profile.lud16 ?: ""
-        }
+        startProfile = eventRepo.getProfileData(pubkeyHex)
+        show(ProfileForm.of(startProfile))
 
         // Request fresh profile from relays
         if (relayPool == null) return
@@ -123,50 +132,50 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
                 if (event.kind == 0 && event.pubkey == pubkeyHex) {
                     eventRepo.addEvent(event)
                     val updated = eventRepo.getProfileData(pubkeyHex) ?: return@collect
-                    _name.value = updated.displayName?.ifBlank { null } ?: updated.name ?: ""
-                    _about.value = updated.about ?: ""
-                    _picture.value = updated.picture ?: ""
-                    _nip05.value = updated.nip05 ?: ""
-                    _banner.value = updated.banner ?: ""
-                    _lud16.value = updated.lud16 ?: ""
+                    // A newer profile fills the fields you have not touched; what you typed stays.
+                    val merged = ProfileEdits.rebase(startProfile, form(), updated)
+                    startProfile = updated
+                    show(merged)
                 }
             }
         }
     }
 
-    fun publishProfile(relayPool: RelayPool, signer: NostrSigner? = null): Boolean {
+    /** Saves the changed fields, then calls [onSaved]. When it can't be saved, [error] says so and nothing is lost. */
+    fun publishProfile(signer: NostrSigner? = null, onSaved: () -> Unit) {
         val s = signer ?: keyRepo.getKeypair()?.let { LocalSigner(it.privkey, it.pubkey) }
-        if (s == null) {
+        // Only the fields changed in the form: the list writer applies them to the newest profile.
+        val changes = ProfileEdits.changes(startProfile, form())
+        val profileShown = startProfile != null
+        val writer = listWriter
+        if (s == null || (writer == null && changes.isNotEmpty())) {
             _error.value = "Not logged in"
-            return false
+            return
         }
-
-        return try {
-            _publishing.value = true
-            val content = buildJsonObject {
-                if (_name.value.isNotBlank()) {
-                    put("display_name", JsonPrimitive(_name.value))
-                    put("name", JsonPrimitive(_name.value))
+        _error.value = null
+        if (changes.isEmpty()) {
+            onSaved()
+            return
+        }
+        _publishing.value = true
+        viewModelScope.launch {
+            try {
+                // Newest version from the write relays, changed fields only, everything else kept.
+                // A refusal keeps the editor open with what was typed.
+                val r = writer!!.setProfileText(changes, expected = profileShown, quiet = true)
+                if (r is ListResult.Refused) {
+                    _error.value = getApplication<Application>().getString(R.string.profile_not_saved)
+                    return@launch
                 }
-                if (_about.value.isNotBlank()) put("about", JsonPrimitive(_about.value))
-                if (_picture.value.isNotBlank()) put("picture", JsonPrimitive(_picture.value))
-                if (_nip05.value.isNotBlank()) put("nip05", JsonPrimitive(_nip05.value))
-                if (_banner.value.isNotBlank()) put("banner", JsonPrimitive(_banner.value))
-                if (_lud16.value.isNotBlank()) put("lud16", JsonPrimitive(_lud16.value))
-            }.toString()
-
-            viewModelScope.launch {
-                val event = s.signEvent(kind = 0, content = content)
-                val msg = ClientMessage.event(event)
-                relayPool.sendToWriteRelays(msg)
-                _error.value = null
+                if (r is ListResult.Sent) ProfileData.fromEvent(r.event)?.let { startProfile = it }
+                onSaved()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = getApplication<Application>().getString(R.string.profile_not_saved)
+            } finally {
                 _publishing.value = false
             }
-            true
-        } catch (e: Exception) {
-            _error.value = "Failed to publish: ${e.message}"
-            _publishing.value = false
-            false
         }
     }
 }

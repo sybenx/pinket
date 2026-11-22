@@ -207,7 +207,7 @@ fun ProfileEditScreen(
 
             Button(
                 onClick = {
-                    if (viewModel.publishProfile(relayPool, signer = signer)) onBack()
+                    viewModel.publishProfile(signer, onSaved = onBack)
                 },
                 enabled = !publishing,
                 modifier = Modifier.fillMaxWidth()
