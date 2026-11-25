@@ -381,12 +381,31 @@ fun NotificationsScreen(
             )
         }
     ) { padding ->
+        val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+        val lanternRefresh = WispThemeColors.lantern
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { viewModel.refresh(onRefresh) },
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding),
+            state = pullState,
+            indicator = {
+                // Same as the feed: the light alone on the lantern look.
+                if (lanternRefresh) {
+                    com.wisp.app.ui.theme.LanternRefreshIndicator(
+                        fraction = { pullState.distanceFraction },
+                        isRefreshing = isRefreshing,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                } else {
+                    androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                        state = pullState,
+                        isRefreshing = isRefreshing,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                }
+            }
         ) {
         if (notifications.isEmpty() && shownNotifications.isEmpty()) {
             Column(

@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -152,6 +153,9 @@ fun LanternLightPulsing(size: Dp, modifier: Modifier = Modifier) {
             scaleX = s
             scaleY = s
             alpha = 0.75f + 0.25f * t
+            // Fade each stroke instead of the layer: a faded layer is cut to the
+            // dot's bounds, which squares off the glow.
+            compositingStrategy = CompositingStrategy.ModulateAlpha
         }
     )
 }
@@ -206,6 +210,7 @@ fun LanternRefreshIndicator(fraction: () -> Float, isRefreshing: Boolean, modifi
             val f = fraction().coerceIn(0f, 1.3f)
             translationY = (f * 52f - 30f) * density
             alpha = f.coerceIn(0f, 1f)
+            compositingStrategy = CompositingStrategy.ModulateAlpha
         },
         contentAlignment = Alignment.Center
     ) {

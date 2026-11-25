@@ -60,6 +60,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -95,6 +96,7 @@ fun SplashScreen(
     val profilePictures by viewModel.profilePictures.collectAsState()
     val backgroundColor = MaterialTheme.colorScheme.background
     val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val onDarkScreen = backgroundColor.luminance() < 0.5f
 
     var showNostrSheet by remember { mutableStateOf(startOnSignIn) }
     var showQrScanner by remember { mutableStateOf(false) }
@@ -213,6 +215,8 @@ fun SplashScreen(
                         }
                     }
                     .drawBehind {
+                        // The dark halo only belongs on a dark screen; on a light one it is a smudge.
+                        if (!onDarkScreen) return@drawBehind
                         drawCircle(
                             brush = androidx.compose.ui.graphics.Brush.radialGradient(
                                 colors = listOf(
@@ -237,7 +241,8 @@ fun SplashScreen(
                     fontSize = 46.sp,
                     fontWeight = FontWeight.Normal
                 ),
-                color = if (com.wisp.app.ui.theme.PinketLook.old) Color.White else Color(0xFFE9E3DA)
+                // The theme's text colour, so the wordmark reads on light screens too.
+                color = MaterialTheme.colorScheme.onBackground
             )
 
             Spacer(Modifier.height(32.dp))
