@@ -35,7 +35,7 @@ class InterfacePreferences(context: Context) {
     fun getAccentColor(): Int = prefs.getInt("accent_color", 0xFFFF8A3D.toInt())
     fun setAccentColor(colorInt: Int) = prefs.edit().putInt("accent_color", colorInt).apply()
 
-    /** The look from before the lantern: gray text, coral accent, no serif. */
+    /** The classic look: plain gray text, system font, no lantern glow. */
     fun isOldLook(): Boolean = prefs.getBoolean("old_look", false)
     fun setOldLook(enabled: Boolean) = prefs.edit().putBoolean("old_look", enabled).apply()
 

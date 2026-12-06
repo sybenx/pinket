@@ -76,7 +76,6 @@ import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Surface
 import com.wisp.app.ui.theme.serifName
-import com.wisp.app.ui.theme.serifAside
 import com.wisp.app.nostr.Nip05
 import com.wisp.app.nostr.toNpub
 import com.wisp.app.nostr.Nip10
@@ -443,9 +442,9 @@ fun PostCard(
                 if (userStatus != null && !Nip10.isReply(event)) {
                     Text(
                         text = userStatus,
-                        style = if (com.wisp.app.ui.theme.PinketLook.old) MaterialTheme.typography.bodySmall.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
-                            else MaterialTheme.typography.bodySmall.serifAside(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        // Plain sans in every look: a thin italic serif at reduced alpha was hard to read.
+                        style = MaterialTheme.typography.bodySmall.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -462,9 +461,9 @@ fun PostCard(
             }
             Text(
                 text = timestamp,
-                style = if (com.wisp.app.ui.theme.PinketLook.old) MaterialTheme.typography.labelSmall
-                    else MaterialTheme.typography.bodySmall.serifAside(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                // Plain sans at full secondary colour, in every look: times are on every post.
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             val powBits = remember(event.id) { Nip13.verifyDifficulty(event) }
             if (powBits >= 16) {

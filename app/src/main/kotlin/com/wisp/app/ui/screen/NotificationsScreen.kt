@@ -1,5 +1,6 @@
 package com.wisp.app.ui.screen
 
+import com.wisp.app.ui.theme.serifName
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -326,8 +327,8 @@ fun NotificationsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             stringResource(R.string.nav_notifications),
-                            style = if (com.wisp.app.ui.theme.PinketLook.old) MaterialTheme.typography.titleMedium
-                                else MaterialTheme.typography.titleLarge.copy(fontFamily = com.wisp.app.ui.theme.PinketSerif),
+                            // Screen titles are sans; the serif is for people's names.
+                            style = MaterialTheme.typography.titleMedium,
                             maxLines = 1
                         )
                         Text(
@@ -541,29 +542,24 @@ fun NotificationsScreen(
 /** Shown at the top while new notifications wait above the ones being read. */
 @Composable
 private fun NewNotificationsPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val lantern = WispThemeColors.lantern
+    // Accent fill and an up arrow in every look, like the feed's new-notes pill.
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
-        color = if (lantern) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,
-        contentColor = if (lantern) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
         shadowElevation = 4.dp,
-        modifier = if (lantern) modifier else modifier.cornerRim(WispThemeColors.hintColor, MaterialTheme.colorScheme.primary)
+        modifier = modifier.cornerRim(WispThemeColors.hintColor, MaterialTheme.colorScheme.primary)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (lantern) {
-                com.wisp.app.ui.theme.LanternLight(10.dp)
-                Spacer(Modifier.width(4.dp))
-            } else {
-                Icon(
-                    Icons.Default.KeyboardArrowUp,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Icon(
+                Icons.Default.KeyboardArrowUp,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
             Spacer(Modifier.width(4.dp))
             Text("New notifications", style = MaterialTheme.typography.labelMedium)
         }
@@ -776,7 +772,7 @@ private fun ZenNotificationRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = displayName,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.serifName(),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1789,7 +1785,7 @@ private fun SentNoteCard(
             Spacer(Modifier.width(10.dp))
             Text(
                 text = displayName,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.serifName(),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

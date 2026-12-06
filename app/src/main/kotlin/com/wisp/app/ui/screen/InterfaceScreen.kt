@@ -265,7 +265,13 @@ fun InterfaceScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            // The look from before the lantern
+            // Look: its own heading, next to Themes, so people looking for colours find it
+            Text(
+                text = stringResource(R.string.settings_look),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

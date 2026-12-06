@@ -1,5 +1,6 @@
 package com.wisp.app.ui.screen
 
+import com.wisp.app.ui.theme.serifName
 import androidx.compose.ui.unit.sp
 import com.wisp.app.ui.component.HeldRowsPill
 import com.wisp.app.ui.theme.WispThemeColors
@@ -507,6 +508,8 @@ fun UserProfileScreen(
                 title = {
                     Text(
                         profile?.displayString ?: "Profile",
+                        // A person's name: serif, like the header below it.
+                        style = androidx.compose.material3.LocalTextStyle.current.serifName(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

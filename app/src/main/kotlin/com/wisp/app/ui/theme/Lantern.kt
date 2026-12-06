@@ -48,7 +48,7 @@ import com.wisp.app.R
 
 /**
  * Which look the app wears. [old] brings back the look from before the
- * lantern: plain gray text, the coral accent on live things, no serif.
+ * lantern: plain gray text, the plain accent on live things, no serif.
  * Read from the interface settings at launch and flipped from there.
  */
 object PinketLook {
@@ -74,10 +74,6 @@ val PinketSerif = FontFamily(
 
 /** A text style set in the serif, bold: names and titles. */
 fun TextStyle.serifName(): TextStyle = if (PinketLook.old) this else copy(fontFamily = PinketSerif, fontWeight = FontWeight.Bold)
-
-/** A text style set in the serif, italic: times and status lines. */
-fun TextStyle.serifAside(): TextStyle =
-    copy(fontFamily = PinketSerif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal)
 
 // Tin: the lantern body's off-white, and the dark ink that stands in for it on a light screen.
 internal val TinDark = Color(0xFFE9E3DA)
@@ -214,7 +210,18 @@ fun LanternRefreshIndicator(fraction: () -> Float, isRefreshing: Boolean, modifi
         },
         contentAlignment = Alignment.Center
     ) {
-        if (isRefreshing) LanternLightPulsing(26.dp) else LanternLight(26.dp)
+        // A backing disc like the stock indicator's, so the light reads over
+        // whatever it is pulled across (post text, the live strip).
+        androidx.compose.material3.Surface(
+            shape = androidx.compose.foundation.shape.CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 6.dp,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (isRefreshing) LanternLightPulsing(18.dp) else LanternLight(18.dp)
+            }
+        }
     }
 }
 

@@ -132,7 +132,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.wisp.app.ui.theme.WispThemeColors
 import com.wisp.app.ui.theme.cornerRim
-import com.wisp.app.ui.theme.serifName
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.CurrencyBitcoin
@@ -767,14 +766,15 @@ fun FeedScreen(
                                     Surface(
                                         onClick = { showFeedTypeDropdown = true },
                                         shape = RoundedCornerShape(20.dp),
-                                        color = if (lanternTitle) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant
+                                        // Always a pill, so it reads as a menu rather than a heading.
+                                        color = MaterialTheme.colorScheme.surfaceVariant
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(
-                                                start = if (lanternTitle) 4.dp else 14.dp,
-                                                end = if (lanternTitle) 8.dp else 14.dp,
-                                                top = if (lanternTitle) 2.dp else 6.dp,
-                                                bottom = if (lanternTitle) 2.dp else 6.dp
+                                                start = if (lanternTitle) 6.dp else 14.dp,
+                                                end = 14.dp,
+                                                top = if (lanternTitle) 3.dp else 6.dp,
+                                                bottom = if (lanternTitle) 3.dp else 6.dp
                                             ),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -782,8 +782,9 @@ fun FeedScreen(
                                                 androidx.compose.foundation.Image(
                                                     painter = androidx.compose.ui.res.painterResource(R.drawable.ic_wisp_logo),
                                                     contentDescription = null,
-                                                    modifier = Modifier.size(36.dp)
+                                                    modifier = Modifier.size(30.dp)
                                                 )
+                                                Spacer(Modifier.width(2.dp))
                                             }
                                             val feedLabel = when (feedType) {
                                                 FeedType.FOR_YOU -> stringResource(R.string.tab_for_you)
@@ -799,8 +800,7 @@ fun FeedScreen(
                                             }
                                             Text(
                                                 feedLabel,
-                                                style = if (lanternTitle) MaterialTheme.typography.titleLarge.serifName()
-                                                    else MaterialTheme.typography.titleSmall,
+                                                style = MaterialTheme.typography.titleSmall,
                                                 maxLines = 1,
                                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                 modifier = Modifier.widthIn(max = 140.dp)
@@ -2416,17 +2416,15 @@ private fun NewNotesButton(
         modifier = modifier.graphicsLayer { alpha = buttonAlpha }
     ) {
         Box {
-            val lantern = WispThemeColors.lantern
+            // Accent fill and an up arrow in every look: this is the main "new posts" signal,
+            // and a gray pill with a small light was too easy to miss.
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = if (lantern) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,
-                contentColor = if (lantern) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 shadowElevation = 4.dp,
                 modifier = Modifier
-                    .cornerRim(
-                        if (lantern) Color.Unspecified else WispThemeColors.hintColor,
-                        MaterialTheme.colorScheme.primary
-                    )
+                    .cornerRim(WispThemeColors.hintColor, MaterialTheme.colorScheme.primary)
                     .combinedClickable(
                     onClick = onClick,
                     onLongClick = { showMenu = true }
@@ -2436,17 +2434,12 @@ private fun NewNotesButton(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (lantern) {
-                        com.wisp.app.ui.theme.LanternLight(10.dp)
-                        Spacer(Modifier.width(8.dp))
-                    } else {
-                        Icon(
-                            Icons.Default.KeyboardArrowUp,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                    }
+                    Icon(
+                        Icons.Default.KeyboardArrowUp,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
                     Text(
                         stringResource(R.string.new_notes_button, count),
                         style = MaterialTheme.typography.labelMedium
