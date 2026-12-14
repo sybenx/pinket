@@ -87,7 +87,6 @@ import com.wisp.app.ui.screen.InterfaceScreen
 import com.wisp.app.ui.screen.PowSettingsScreen
 import com.wisp.app.ui.screen.OnboardingScreen
 import com.wisp.app.ui.component.AddNoteToListDialog
-import com.wisp.app.ui.component.CrashReportDialog
 import androidx.media3.exoplayer.ExoPlayer
 import com.wisp.app.ui.component.FloatingAudioPlayer
 import com.wisp.app.ui.component.FloatingVideoPlayer
@@ -569,26 +568,6 @@ fun WispNavHost(
         if (now - lastInboxRefreshElapsedMs < 30_000L) return
         lastInboxRefreshElapsedMs = now
         feedViewModel.refreshDmsAndNotifications()
-    }
-
-    // Crash report dialog — check on launch if a crash log exists
-    var showCrashDialog by remember { mutableStateOf(CrashHandler.hasCrashLog(context)) }
-    if (showCrashDialog) {
-        val crashLog = remember { CrashHandler.getCrashLog(context) }
-        CrashReportDialog(
-            crashLog = crashLog,
-            onSend = {
-                showCrashDialog = false
-                CrashHandler.clearCrashLog(context)
-                kotlinx.coroutines.MainScope().launch(kotlinx.coroutines.Dispatchers.Default) {
-                    CrashHandler.sendCrashDm(authViewModel.keyRepo, feedViewModel.relayPool, crashLog)
-                }
-            },
-            onDismiss = {
-                showCrashDialog = false
-                CrashHandler.clearCrashLog(context)
-            }
-        )
     }
 
     // Add Note to List dialog — shared across all screens
@@ -1103,7 +1082,7 @@ fun WispNavHost(
         composable(Routes.DRAFTS) {
             LaunchedEffect(Unit) {
                 draftsViewModel.loadDrafts(feedViewModel.relayPool, activeSigner, feedViewModel.deletedEventsRepo)
-                draftsViewModel.loadScheduledPosts(feedViewModel.relayPool, activeSigner)
+                draftsViewModel.loadScheduledPosts(feedViewModel.getUserPubkey())
             }
             val profileVersion by feedViewModel.eventRepo.profileVersion.collectAsState()
             val userPubkey = feedViewModel.getUserPubkey()
@@ -1147,7 +1126,7 @@ fun WispNavHost(
                     draftsViewModel.deleteDraft(dTag, feedViewModel.relayPool, activeSigner, feedViewModel.deletedEventsRepo)
                 },
                 onDeleteScheduled = { eventId ->
-                    draftsViewModel.deleteScheduledPost(eventId, feedViewModel.relayPool, activeSigner)
+                    draftsViewModel.deleteScheduledPost(eventId)
                 },
                 userProfile = userProfile
             )

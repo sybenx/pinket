@@ -514,10 +514,9 @@
     <string name="profile_tab_followers">Подписчики</string>
     <string name="profile_tab_relays">Реле</string>
     <string name="profile_sort_recent">Недавние</string>
-    <string name="profile_sort_likes">Лайки</string>
-    <string name="profile_sort_reposts">Репосты</string>
-    <string name="profile_sort_zaps">Запы</string>
-    <string name="profile_sort_replies">Ответы</string>
+    <string name="profile_sort_top">Популярные</string>
+    <string name="profile_top_unavailable">Не удалось загрузить популярные записи. Попробуйте позже.</string>
+    <string name="profile_followers_unavailable">Не удалось загрузить подписчиков. Попробуйте позже.</string>
     <string name="profile_edit">Редактировать Профиль</string>
     <string name="profile_follows_you">Подписан(а) на вас</string>
     <string name="profile_copy_json">Копировать Профиль JSON</string>
@@ -537,8 +536,6 @@
     <string name="profile_json_copied">Профиль JSON скопирован</string>
     <string name="profile_send_message">Отправить сообщение</string>
     <string name="profile_search_notes">Искать заметки</string>
-    <string name="profile_crawling_still">Ещё индексируется или аккаунт слишком новый</string>
-    <string name="profile_crawling_no_results">Результатов ранжирования пока нет. Проверьте позже.</string>
 
     <!-- Wallet -->
     <string name="wallet_nwc_connection_string">Строка Подключения NWC</string>

@@ -25,11 +25,15 @@ import com.wisp.app.repo.ContactRepository
 import com.wisp.app.repo.EventRepository
 import com.wisp.app.repo.DiscoveryState
 import com.wisp.app.repo.ExtendedNetworkRepository
+import com.wisp.app.repo.FollowerLookup
 import com.wisp.app.repo.KeyRepository
+import com.wisp.app.repo.TrendingPreferences
 import com.wisp.app.repo.RelayHintStore
 import com.wisp.app.repo.RelayListRepository
 import com.wisp.app.relay.SubscriptionManager
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,18 +46,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 enum class ProfileSortMode(val labelResId: Int) {
     RECENCY(com.wisp.app.R.string.profile_sort_recent),
-    LIKES(com.wisp.app.R.string.profile_sort_likes),
-    REPOSTS(com.wisp.app.R.string.profile_sort_reposts),
-    ZAPS(com.wisp.app.R.string.profile_sort_zaps),
-    REPLIES(com.wisp.app.R.string.profile_sort_replies)
-}
-
-private fun ProfileSortMode.relaySlug() = when (this) {
-    ProfileSortMode.LIKES -> "likes"
-    ProfileSortMode.REPOSTS -> "reposts"
-    ProfileSortMode.ZAPS -> "zaps"
-    ProfileSortMode.REPLIES -> "replies"
-    ProfileSortMode.RECENCY -> error("No relay URL for recency")
+    TOP(com.wisp.app.R.string.profile_sort_top)
 }
 
 class UserProfileViewModel(app: Application) : AndroidViewModel(app) {
@@ -106,23 +99,22 @@ class UserProfileViewModel(app: Application) : AndroidViewModel(app) {
     private val _notesSortMode = MutableStateFlow(ProfileSortMode.RECENCY)
     val notesSortMode: StateFlow<ProfileSortMode> = _notesSortMode
 
-    private val _repliesSortMode = MutableStateFlow(ProfileSortMode.RECENCY)
-    val repliesSortMode: StateFlow<ProfileSortMode> = _repliesSortMode
-
     private val _sortedNotes = MutableStateFlow<List<NostrEvent>>(emptyList())
     val sortedNotes: StateFlow<List<NostrEvent>> = _sortedNotes
 
     private val _sortedNotesLoading = MutableStateFlow(false)
     val sortedNotesLoading: StateFlow<Boolean> = _sortedNotesLoading
 
-    private val _sortedReplies = MutableStateFlow<List<NostrEvent>>(emptyList())
-    val sortedReplies: StateFlow<List<NostrEvent>> = _sortedReplies
-
-    private val _sortedRepliesLoading = MutableStateFlow(false)
-    val sortedRepliesLoading: StateFlow<Boolean> = _sortedRepliesLoading
-
     private val _followers = MutableStateFlow<List<ProfileData>>(emptyList())
     val followers: StateFlow<List<ProfileData>> = _followers
+
+    /** Everyone who follows them, which is more than [followers] lists for a big account. Null until known. */
+    private val _followerTotal = MutableStateFlow<Int?>(null)
+    val followerTotal: StateFlow<Int?> = _followerTotal
+
+    /** The last lookup got no answer, so an empty [followers] does not mean nobody follows them. */
+    private val _followersFailed = MutableStateFlow(false)
+    val followersFailed: StateFlow<Boolean> = _followersFailed
 
     private val _followersLoading = MutableStateFlow(false)
     val followersLoading: StateFlow<Boolean> = _followersLoading
@@ -151,10 +143,7 @@ class UserProfileViewModel(app: Application) : AndroidViewModel(app) {
     private var isLoadingMoreNotes = false
     private var isLoadingMoreReplies = false
     private var profileFeedNotesGen = 0
-    private var profileFeedRepliesGen = 0
-    private var profileFollowersGen = 0
     private var profileFeedNotesJob: Job? = null
-    private var profileFeedRepliesJob: Job? = null
     private var profileFollowersJob: Job? = null
     // Track oldest event timestamps from the target user (kind 1/6) for pagination.
     // rootNotes contains repost inner events with different authors/timestamps,
@@ -195,12 +184,13 @@ class UserProfileViewModel(app: Application) : AndroidViewModel(app) {
         latestFollowListTimestamp = 0
         latestRelayListTimestamp = 0
         _notesSortMode.value = ProfileSortMode.RECENCY
-        _repliesSortMode.value = ProfileSortMode.RECENCY
         _sortedNotes.value = emptyList()
         _sortedNotesLoading.value = false
-        _sortedReplies.value = emptyList()
-        _sortedRepliesLoading.value = false
         _followers.value = emptyList()
+        _followerTotal.value = null
+        _followersFailed.value = false
+        _followersLoading.value = false
+        profileFollowersJob?.cancel()
         _followersLoading.value = false
         _galleryPosts.value = emptyList()
         _groups.value = emptyList()
@@ -514,8 +504,7 @@ class UserProfileViewModel(app: Application) : AndroidViewModel(app) {
 
         val eventIds = (_rootNotes.value.map { it.id } +
             _replies.value.map { it.id } +
-            _sortedNotes.value.map { it.id } +
-            _sortedReplies.value.map { it.id }).distinct()
+            _sortedNotes.value.map { it.id }).distinct()
         if (eventIds.isEmpty()) return
 
         // All events belong to targetPubkey — route to their inbox relays
@@ -569,8 +558,6 @@ class UserProfileViewModel(app: Application) : AndroidViewModel(app) {
         activeEngagementSubIds.clear()
         profileFeedNotesJob?.cancel()
         profileFeedNotesJob = null
-        profileFeedRepliesJob?.cancel()
-        profileFeedRepliesJob = null
         profileFollowersJob?.cancel()
         profileFollowersJob = null
     }
@@ -636,162 +623,61 @@ class UserProfileViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setNotesSortMode(mode: ProfileSortMode) {
         _notesSortMode.value = mode
-        if (mode == ProfileSortMode.RECENCY) {
-            profileFeedNotesJob?.cancel()
-            profileFeedNotesJob = null
-            _sortedNotes.value = emptyList()
-            _sortedNotesLoading.value = false
-        } else {
-            val url = "wss://feeds.nostrarchives.com/profiles/root/${mode.relaySlug()}"
-            subscribeProfileRelayFeed(url, isReplies = false)
-        }
-    }
-
-    fun setRepliesSortMode(mode: ProfileSortMode) {
-        _repliesSortMode.value = mode
-        if (mode == ProfileSortMode.RECENCY) {
-            profileFeedRepliesJob?.cancel()
-            profileFeedRepliesJob = null
-            _sortedReplies.value = emptyList()
-            _sortedRepliesLoading.value = false
-        } else {
-            val url = "wss://feeds.nostrarchives.com/profiles/replies/${mode.relaySlug()}"
-            subscribeProfileRelayFeed(url, isReplies = true)
-        }
+        profileFeedNotesJob?.cancel()
+        profileFeedNotesJob = null
+        _sortedNotes.value = emptyList()
+        _sortedNotesLoading.value = false
+        if (mode == ProfileSortMode.TOP) loadTopNotes()
     }
 
     fun loadFollowers() {
-        val pool = relayPoolRef ?: return
-        if (_followersLoading.value && _followers.value.isNotEmpty()) return
-
-        profileFollowersJob?.cancel()
-        _followers.value = emptyList()
-        _followersLoading.value = true
-
+        if (_followersLoading.value || _followers.value.isNotEmpty()) return
         val pubkey = targetPubkey
-        profileFollowersGen++
-        val gen = profileFollowersGen
-        val subId = "profile-followers-$gen"
-
+        profileFollowersJob?.cancel()
+        _followersLoading.value = true
+        _followersFailed.value = false
         profileFollowersJob = viewModelScope.launch {
-            val filter = Filter(kinds = listOf(0), authors = listOf(pubkey), limit = 500)
-            var connected = false
-            val url = "wss://feeds.nostrarchives.com/profiles/followers"
-            for (attempt in 0..2) {
-                if (profileFollowersGen != gen) { _followersLoading.value = false; return@launch }
-                if (attempt > 0) { pool.disconnectRelay(url); delay(1500L) }
-                pool.sendToRelayOrEphemeral(url, ClientMessage.req(subId, filter), skipBadCheck = true)
-                val deadline = System.currentTimeMillis() + 5_000
-                while (System.currentTimeMillis() < deadline) {
-                    if (profileFollowersGen != gen) { _followersLoading.value = false; return@launch }
-                    if (pool.isRelayConnected(url)) { connected = true; break }
-                    delay(200)
-                }
-                if (connected) break
-            }
-            if (!connected) { _followersLoading.value = false; return@launch }
-
-            val seenPubkeys = mutableSetOf<String>()
-            val collectJob = launch {
-                pool.relayEvents.collect { (event, _, subscriptionId) ->
-                    if (subscriptionId != subId) return@collect
-                    if (profileFollowersGen != gen) return@collect
-                    if (event.kind == 0 && seenPubkeys.add(event.pubkey)) {
-                        eventRepoRef?.cacheEvent(event)
-                        val profileData = ProfileData.fromEvent(event) ?: return@collect
-                        val current = _followers.value.toMutableList()
-                        current.add(profileData)
-                        _followers.value = current
-                    }
-                }
-            }
-
-            val sm = subManagerRef
-            if (sm != null) sm.awaitEoseCount(subId, 1)
-            else withTimeoutOrNull(15_000) { pool.eoseSignals.first { it == subId } }
-            collectJob.cancel()
-            pool.closeOnAllRelays(subId)
+            val found = FollowerLookup.fetch(pubkey)
+            if (targetPubkey != pubkey) return@launch
+            _followers.value = found?.profiles.orEmpty()
+            _followerTotal.value = found?.total
+            _followersFailed.value = found == null
             _followersLoading.value = false
         }
     }
 
-    private fun subscribeProfileRelayFeed(url: String, isReplies: Boolean) {
+    /** Their best-liked posts, ranked by the Ditto relay that Trending uses. Arrival order is the ranking. */
+    private fun loadTopNotes() {
         val pool = relayPoolRef ?: return
-        if (isReplies) {
-            profileFeedRepliesGen++
-            val gen = profileFeedRepliesGen
-            val subId = "profile-feed-replies-$gen"
-            profileFeedRepliesJob?.cancel()
-            _sortedReplies.value = emptyList()
-            _sortedRepliesLoading.value = true
-            profileFeedRepliesJob = viewModelScope.launch { runProfileFeedSub(pool, url, subId, gen, isReplies = true) }
-        } else {
-            profileFeedNotesGen++
-            val gen = profileFeedNotesGen
-            val subId = "profile-feed-notes-$gen"
-            profileFeedNotesJob?.cancel()
-            _sortedNotes.value = emptyList()
-            _sortedNotesLoading.value = true
-            profileFeedNotesJob = viewModelScope.launch { runProfileFeedSub(pool, url, subId, gen, isReplies = false) }
-        }
-    }
-
-    private suspend fun runProfileFeedSub(pool: RelayPool, url: String, subId: String, gen: Int, isReplies: Boolean) {
-        val genCheck = { if (isReplies) profileFeedRepliesGen == gen else profileFeedNotesGen == gen }
-        val setLoading = { v: Boolean -> if (isReplies) _sortedRepliesLoading.value = v else _sortedNotesLoading.value = v }
         val pubkey = targetPubkey
-        val filter = if (isReplies) Filter(kinds = listOf(1, Nip22.KIND_COMMENT), authors = listOf(pubkey), limit = 100)
-        else Filter(kinds = listOf(1), authors = listOf(pubkey), limit = 100)
-
-        var connected = false
-        for (attempt in 0..2) {
-            if (!genCheck()) { setLoading(false); return }
-            if (attempt > 0) { pool.disconnectRelay(url); delay(1500L) }
-            pool.sendToRelayOrEphemeral(url, ClientMessage.req(subId, filter), skipBadCheck = true)
-            val deadline = System.currentTimeMillis() + 5_000
-            while (System.currentTimeMillis() < deadline) {
-                if (!genCheck()) { setLoading(false); return }
-                if (pool.isRelayConnected(url)) { connected = true; break }
-                delay(200)
-            }
-            if (connected) break
-        }
-        if (!connected) { setLoading(false); return }
-
-        val seenIds = mutableSetOf<String>()
-        val collectJob = viewModelScope.launch {
-            pool.relayEvents.collect { (event, _, subscriptionId) ->
-                if (subscriptionId != subId) return@collect
-                if (!genCheck()) return@collect
-                if ((event.kind == 1 || (isReplies && event.kind == Nip22.KIND_COMMENT)) && seenIds.add(event.id)) {
+        val url = TrendingPreferences(getApplication()).getRelay()
+        val subId = "profile-top-${++profileFeedNotesGen}"
+        _sortedNotesLoading.value = true
+        profileFeedNotesJob = viewModelScope.launch {
+            val collectJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                val seen = mutableSetOf<String>()
+                pool.relayEventsFor { it == subId }.collect { (event, _, _) ->
+                    if (event.kind != 1 || event.pubkey != pubkey || !seen.add(event.id)) return@collect
+                    if (Nip10.isReply(event)) return@collect
                     eventRepoRef?.cacheEvent(event)
-                    if (isReplies) {
-                        val current = _sortedReplies.value.toMutableList()
-                        current.add(event)
-                        _sortedReplies.value = current
-                    } else {
-                        val current = _sortedNotes.value.toMutableList()
-                        current.add(event)
-                        _sortedNotes.value = current
-                    }
+                    _sortedNotes.value = _sortedNotes.value + event
                 }
             }
+            val filter = Filter(kinds = listOf(1), authors = listOf(pubkey), search = "sort:top", limit = 50)
+            try {
+                val done = async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeoutOrNull(12_000) { pool.eoseSignals.first { it == subId } }
+                }
+                pool.sendToRelayOrEphemeral(url, ClientMessage.req(subId, filter), skipBadCheck = true)
+                done.await()
+                delay(150) // events and the end signal arrive on separate flows
+            } finally {
+                collectJob.cancel()
+                pool.closeOnAllRelays(subId)
+            }
+            _sortedNotesLoading.value = false
+            subscribeEngagementForProfile(pool)
         }
-
-        // After 5 seconds with no events, stop showing the spinner so the empty message appears
-        val timeoutJob = viewModelScope.launch {
-            delay(5_000)
-            if (genCheck()) setLoading(false)
-        }
-
-        val sm = subManagerRef
-        if (sm != null) sm.awaitEoseCount(subId, 1)
-        else withTimeoutOrNull(15_000) { pool.eoseSignals.first { it == subId } }
-        collectJob.cancel()
-        timeoutJob.cancel()
-        setLoading(false)
-        pool.closeOnAllRelays(subId)
-        subscribeEngagementForProfile(pool)
     }
 
     /**

@@ -99,6 +99,8 @@ fun DmListScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showDiscoverSheet by remember { mutableStateOf(false) }
     var showFabMenu by remember { mutableStateOf(false) }
+    // Making and discovering rooms needs a server that hosts them; without one, + goes straight to joining by link.
+    val canMakeRooms = com.wisp.app.nostr.Nip29.DEFAULT_GROUP_RELAYS.isNotEmpty()
     var joinError by remember { mutableStateOf<GroupListViewModel.JoinError?>(null) }
     var adminError by remember { mutableStateOf<GroupListViewModel.AdminError?>(null) }
     var deleteTarget by remember { mutableStateOf<DmConversation?>(null) }
@@ -136,17 +138,21 @@ fun DmListScreen(
                 FloatingActionButton(
                     onClick = {
                         if (selectedTab == 0) onNewGroupDm()
-                        else showFabMenu = true
+                        else if (canMakeRooms) showFabMenu = true
+                        else showJoinDialog = true
                     },
                     containerColor = MaterialTheme.colorScheme.primary
                 ) {
                     if (selectedTab == 0) {
                         Icon(Icons.Outlined.GroupAdd, contentDescription = stringResource(R.string.cd_new_group_dm))
                     } else {
-                        Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.cd_group_actions))
+                        Icon(
+                            Icons.Outlined.Add,
+                            contentDescription = stringResource(if (canMakeRooms) R.string.cd_group_actions else R.string.action_join_group)
+                        )
                     }
                 }
-                if (selectedTab == 1) {
+                if (selectedTab == 1 && canMakeRooms) {
                     DropdownMenu(
                         expanded = showFabMenu,
                         onDismissRequest = { showFabMenu = false }
@@ -494,7 +500,6 @@ private fun JoinGroupDialog(
                     value = inviteLink,
                     onValueChange = { inviteLink = it; showError = false },
                     label = { Text(stringResource(R.string.label_invite_link)) },
-                    placeholder = { Text("chat.wisp.talk'roomid") },
                     singleLine = true,
                     isError = showError,
                     supportingText = if (showError) {
@@ -539,7 +544,7 @@ private fun CreateGroupDialog(
     ) -> Unit
 ) {
     var groupName by remember { mutableStateOf("") }
-    var relayUrl by remember { mutableStateOf(com.wisp.app.nostr.Nip29.DEFAULT_GROUP_RELAYS.first()) }
+    var relayUrl by remember { mutableStateOf(com.wisp.app.nostr.Nip29.DEFAULT_GROUP_RELAYS.firstOrNull().orEmpty()) }
     var isPrivate by remember { mutableStateOf(false) }
     var isClosed by remember { mutableStateOf(false) }
     var isRestricted by remember { mutableStateOf(false) }

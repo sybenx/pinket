@@ -383,13 +383,12 @@ fun UserProfileScreen(
     }
 
     val notesSortMode by viewModel.notesSortMode.collectAsState()
-    val repliesSortMode by viewModel.repliesSortMode.collectAsState()
     val sortedNotes by viewModel.sortedNotes.collectAsState()
     val sortedNotesLoading by viewModel.sortedNotesLoading.collectAsState()
-    val sortedReplies by viewModel.sortedReplies.collectAsState()
-    val sortedRepliesLoading by viewModel.sortedRepliesLoading.collectAsState()
     val followers by viewModel.followers.collectAsState()
     val followersLoading by viewModel.followersLoading.collectAsState()
+    val followerTotal by viewModel.followerTotal.collectAsState()
+    val followersFailed by viewModel.followersFailed.collectAsState()
     val groups by viewModel.groups.collectAsState()
     val groupsLoading by viewModel.groupsLoading.collectAsState()
 
@@ -563,7 +562,7 @@ fun UserProfileScreen(
                     if (totalItems > 0 && lastVisible >= totalItems - 3) {
                         when (selectedTabId) {
                             0 -> if (notesSortMode == ProfileSortMode.RECENCY) viewModel.loadMoreNotes()
-                            1 -> if (repliesSortMode == ProfileSortMode.RECENCY) viewModel.loadMoreReplies()
+                            1 -> viewModel.loadMoreReplies()
                             3 -> {
                                 viewModel.loadMoreNotes()
                                 viewModel.loadMoreReplies()
@@ -580,8 +579,8 @@ fun UserProfileScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            val showSort = selectedTabId == 0 || selectedTabId == 1
-            val currentSortMode = if (selectedTabId == 0) notesSortMode else repliesSortMode
+            val showSort = selectedTabId == 0
+            val currentSortMode = notesSortMode
             val sortButtonContent: (@Composable RowScope.() -> Unit)? = if (showSort) {
                 {
                     Box {
@@ -616,8 +615,7 @@ fun UserProfileScreen(
                                     text = { Text(stringResource(mode.labelResId)) },
                                     onClick = {
                                         showSortDropdown = false
-                                        if (selectedTabId == 0) viewModel.setNotesSortMode(mode)
-                                        else viewModel.setRepliesSortMode(mode)
+                                        viewModel.setNotesSortMode(mode)
                                     },
                                     trailingIcon = if (currentSortMode == mode) {{
                                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -645,7 +643,7 @@ fun UserProfileScreen(
                     onSendDm = onSendDm,
                     onZapClick = if (onZapProfile != null) { { showProfileZapDialog = true } } else null,
                     followingCount = followList.size,
-                    followerCount = followers.size.takeIf { followers.isNotEmpty() },
+                    followerCount = followerTotal,
                     followedBy = followedBy,
                     followsYou = !isOwnProfile && userPubkey != null && followList.any { it.pubkey == userPubkey },
                     isBlocked = isBlocked,
@@ -808,7 +806,7 @@ fun UserProfileScreen(
                             }
                         }
                     } else if (notesSortMode != ProfileSortMode.RECENCY && sortedNotes.isEmpty() && !sortedNotesLoading) {
-                        item { FeedCrawlingMessage() }
+                        item { EmptyTabContent(stringResource(R.string.profile_top_unavailable)) }
                     } else if (displayNotes.isEmpty() && pinnedEvents.isEmpty()) {
                         item { EmptyTabContent(stringResource(R.string.profile_no_notes)) }
                     } else {
@@ -1036,16 +1034,8 @@ fun UserProfileScreen(
                 1 -> if (isBlocked && !blockedContentRevealed) {
                     item { BlockedContentOverlay(onReveal = { blockedContentRevealed = true }) }
                 } else {
-                    val displayReplies = if (repliesSortMode == ProfileSortMode.RECENCY) replies else sortedReplies
-                    if (repliesSortMode != ProfileSortMode.RECENCY && sortedReplies.isEmpty() && sortedRepliesLoading) {
-                        item {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(32.dp)) {
-                                CircularProgressIndicator()
-                            }
-                        }
-                    } else if (repliesSortMode != ProfileSortMode.RECENCY && sortedReplies.isEmpty() && !sortedRepliesLoading) {
-                        item { FeedCrawlingMessage() }
-                    } else if (displayReplies.isEmpty()) {
+                    val displayReplies = replies
+                    if (displayReplies.isEmpty()) {
                         item { EmptyTabContent(stringResource(R.string.profile_no_replies)) }
                     } else {
                         items(items = displayReplies, key = { it.id }) { event ->
@@ -1142,10 +1132,8 @@ fun UserProfileScreen(
                                 noteActions = invoiceNoteActions
                             )
                         }
-                        if (repliesSortMode == ProfileSortMode.RECENCY) {
-                            item {
-                                LoadMoreButton(onClick = { viewModel.loadMoreReplies() })
-                            }
+                        item {
+                            LoadMoreButton(onClick = { viewModel.loadMoreReplies() })
                         }
                     }
                 }
@@ -1238,7 +1226,11 @@ fun UserProfileScreen(
                             }
                         }
                     } else if (followers.isEmpty()) {
-                        item { EmptyTabContent(stringResource(R.string.profile_no_followers)) }
+                        item {
+                            EmptyTabContent(stringResource(
+                                if (followersFailed) R.string.profile_followers_unavailable else R.string.profile_no_followers
+                            ))
+                        }
                     } else {
                         items(items = followers, key = { it.pubkey }) { followerProfile ->
                             FollowerRow(
@@ -1979,28 +1971,6 @@ private fun FollowerRow(
         )
         Spacer(Modifier.width(8.dp))
         FollowButton(isFollowing = isFollowing, onClick = onToggleFollow)
-    }
-}
-
-@Composable
-private fun FeedCrawlingMessage() {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 40.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.profile_crawling_still),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = stringResource(R.string.profile_crawling_no_results),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 

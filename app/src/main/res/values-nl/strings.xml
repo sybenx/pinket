@@ -553,10 +553,9 @@
     <string name="profile_tab_followers">Volgers</string>
     <string name="profile_tab_relays">Relays</string>
     <string name="profile_sort_recent">Recente</string>
-    <string name="profile_sort_likes">Vind ik leuk</string>
-    <string name="profile_sort_reposts">Gedeeld</string>
-    <string name="profile_sort_zaps">Zaps</string>
-    <string name="profile_sort_replies">Antwoorden</string>
+    <string name="profile_sort_top">Populair</string>
+    <string name="profile_top_unavailable">Populaire berichten konden niet worden geladen. Probeer het later opnieuw.</string>
+    <string name="profile_followers_unavailable">Volgers konden niet worden geladen. Probeer het later opnieuw.</string>
     <string name="profile_edit">Profiel Bewerken</string>
     <string name="profile_follows_you">Volgt jou</string>
     <string name="profile_copy_json">Profiel JSON Kopiëren</string>
@@ -576,8 +575,6 @@
     <string name="profile_json_copied">Profiel JSON gekopieerd</string>
     <string name="profile_send_message">Bericht Sturen</string>
     <string name="profile_search_notes">Notities Zoeken</string>
-    <string name="profile_crawling_still">Nog aan het crawlen of account te nieuw</string>
-    <string name="profile_crawling_no_results">Nog geen gerangschikte resultaten. Kom later terug.</string>
 
     <!-- Wallet -->
     <string name="wallet_nwc_connection_string">NWC Verbindingsreeks</string>

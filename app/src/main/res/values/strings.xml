@@ -726,10 +726,9 @@
     <string name="profile_tab_groups">Chat Rooms</string>
     <string name="profile_tab_relays">Relays</string>
     <string name="profile_sort_recent">Recent</string>
-    <string name="profile_sort_likes">Likes</string>
-    <string name="profile_sort_reposts">Reposts</string>
-    <string name="profile_sort_zaps">Zaps</string>
-    <string name="profile_sort_replies">Replies</string>
+    <string name="profile_sort_top">Top</string>
+    <string name="profile_top_unavailable">Couldn\'t load top posts. Try again later.</string>
+    <string name="profile_followers_unavailable">Couldn\'t load followers. Try again later.</string>
     <string name="profile_edit">Edit Profile</string>
     <string name="profile_follows_you">Follows you</string>
     <string name="profile_copy_json">Copy Profile JSON</string>
@@ -752,8 +751,6 @@
     <string name="profile_json_copied">Profile JSON copied</string>
     <string name="profile_send_message">Send message</string>
     <string name="profile_search_notes">Search notes</string>
-    <string name="profile_crawling_still">Still crawling or account too new</string>
-    <string name="profile_crawling_no_results">No ranked results yet. Check back later.</string>
 
     <!-- Drafts & Scheduled -->
     <string name="drafts_scheduled_title">Drafts &amp; Scheduled</string>
@@ -779,10 +776,10 @@
     <string name="error_post_empty">Post cannot be empty</string>
     <string name="error_not_logged_in">Not logged in</string>
     <string name="error_schedule_date_required">Pick a date and time to schedule</string>
+    <string name="error_not_scheduled">Your post wasn\'t scheduled. Try again.</string>
     <string name="error_schedule_future">Scheduled time must be in the future</string>
     <string name="error_publish_failed">Failed to publish: %s</string>
     <string name="error_poll_options">Poll needs at least 2 options</string>
-    <string name="error_scheduler_relay">Could not connect to scheduler relay</string>
     <string name="error_no_relays_connected">No relays connected — note was not published</string>
 
     <!-- Logout Warning -->

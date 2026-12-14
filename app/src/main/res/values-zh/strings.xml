@@ -553,10 +553,9 @@
     <string name="profile_tab_followers">粉丝</string>
     <string name="profile_tab_relays">中继</string>
     <string name="profile_sort_recent">最新</string>
-    <string name="profile_sort_likes">点赞</string>
-    <string name="profile_sort_reposts">转发</string>
-    <string name="profile_sort_zaps">打赏</string>
-    <string name="profile_sort_replies">回复</string>
+    <string name="profile_sort_top">热门</string>
+    <string name="profile_top_unavailable">无法加载热门帖子。请稍后再试。</string>
+    <string name="profile_followers_unavailable">无法加载粉丝。请稍后再试。</string>
     <string name="profile_edit">编辑资料</string>
     <string name="profile_follows_you">关注了你</string>
     <string name="profile_copy_json">复制资料JSON</string>
@@ -576,8 +575,6 @@
     <string name="profile_json_copied">资料JSON已复制</string>
     <string name="profile_send_message">发送消息</string>
     <string name="profile_search_notes">搜索帖子</string>
-    <string name="profile_crawling_still">仍在抓取或账户太新</string>
-    <string name="profile_crawling_no_results">暂无排名结果。请稍后再试。</string>
 
     <!-- Wallet -->
     <string name="wallet_nwc_connection_string">NWC连接字符串</string>

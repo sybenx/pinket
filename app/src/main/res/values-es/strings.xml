@@ -553,10 +553,9 @@
     <string name="profile_tab_followers">Seguidores</string>
     <string name="profile_tab_relays">Relays</string>
     <string name="profile_sort_recent">Reciente</string>
-    <string name="profile_sort_likes">Me gusta</string>
-    <string name="profile_sort_reposts">Republicaciones</string>
-    <string name="profile_sort_zaps">Zaps</string>
-    <string name="profile_sort_replies">Respuestas</string>
+    <string name="profile_sort_top">Populares</string>
+    <string name="profile_top_unavailable">No se pudieron cargar las publicaciones populares. Inténtalo más tarde.</string>
+    <string name="profile_followers_unavailable">No se pudieron cargar los seguidores. Inténtalo más tarde.</string>
     <string name="profile_edit">Editar Perfil</string>
     <string name="profile_follows_you">Te sigue</string>
     <string name="profile_copy_json">Copiar Perfil JSON</string>
@@ -576,8 +575,6 @@
     <string name="profile_json_copied">Perfil JSON copiado</string>
     <string name="profile_send_message">Enviar mensaje</string>
     <string name="profile_search_notes">Buscar notas</string>
-    <string name="profile_crawling_still">Aún rastreando o cuenta muy nueva</string>
-    <string name="profile_crawling_no_results">Sin resultados clasificados aún. Vuelve más tarde.</string>
 
     <!-- Wallet -->
     <string name="wallet_nwc_connection_string">Cadena de Conexión NWC</string>

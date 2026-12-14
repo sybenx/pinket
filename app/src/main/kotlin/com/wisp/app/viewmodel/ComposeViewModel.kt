@@ -31,6 +31,8 @@ import com.wisp.app.nostr.toHex
 import com.wisp.app.nostr.toNpub
 import com.wisp.app.relay.OutboxRouter
 import com.wisp.app.relay.RelayPool
+import com.wisp.app.schedule.ScheduledPost
+import com.wisp.app.schedule.ScheduledPosts
 import com.wisp.app.repo.BlossomRepository
 import com.wisp.app.repo.ContactRepository
 import com.wisp.app.repo.DmRepository
@@ -181,7 +183,6 @@ class ComposeViewModel(app: Application, private val savedStateHandle: SavedStat
     )
 
     companion object {
-        val SCHEDULER_RELAYS = listOf("wss://scheduler.nostrarchives.com")
         const val MAX_GALLERY_IMAGES = 21
     }
 
@@ -811,27 +812,22 @@ class ComposeViewModel(app: Application, private val savedStateHandle: SavedStat
             tags.add(listOf("client", "Pinket"))
         }
 
-        // Scheduled post — sign with future created_at and send to scheduler relays
+        // Pubkeys whose inbox relays should also receive this note: the reply target plus
+        // anyone mentioned in the content. Dedup happens inside OutboxRouter.publishToInbox.
+        val inboxPubkeys = buildSet {
+            replyTo?.pubkey?.let { add(it) }
+            addAll(mentionedPubkeys)
+        }
+
+        // Scheduled post: signed now with its future time, then this phone sends it when that time comes.
         if (_scheduleEnabled.value && _scheduleTimestamp.value != null) {
             val scheduledAt = _scheduleTimestamp.value!!
             // list-write-exception: eventKind is a note, comment, picture, video or poll kind chosen above, never a list.
             val event = signer.signEvent(kind = eventKind, content = finalContent, tags = tags, createdAt = scheduledAt)
-            val msg = ClientMessage.event(event)
-            var sentCount = 0
-            for (url in SCHEDULER_RELAYS) {
-                // Pre-approve auth so the relay auto-signs without prompting
-                relayPool.autoApproveRelayAuth(url)
-                // Connect without sending anything — relay will issue AUTH challenge on open
-                relayPool.connectEphemeralRelay(url)
-                // Wait for auth to complete before sending the EVENT (up to 5s)
-                withTimeoutOrNull(5_000) {
-                    relayPool.authCompleted.first { it == url }
-                }
-                if (relayPool.sendToRelayOrEphemeral(url, msg, skipBadCheck = true)) sentCount++
-            }
-            if (sentCount == 0) {
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                _error.value = getApplication<Application>().getString(R.string.error_scheduler_relay)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val targets = (outboxRouter?.getPublicationTargets(inboxPubkeys) ?: relayPool.getWriteRelayUrls()).toList()
+            if (!ScheduledPosts.add(getApplication(), ScheduledPost(event, targets))) {
+                _error.value = getApplication<Application>().getString(R.string.error_not_scheduled)
                 _publishing.value = false
                 return 0
             }
@@ -847,14 +843,7 @@ class ComposeViewModel(app: Application, private val savedStateHandle: SavedStat
             _publishing.value = false
             _scheduleEnabled.value = false
             _scheduleTimestamp.value = null
-            return sentCount
-        }
-
-        // Pubkeys whose inbox relays should also receive this note: the reply target plus
-        // anyone mentioned in the content. Dedup happens inside OutboxRouter.publishToInbox.
-        val inboxPubkeys = buildSet {
-            replyTo?.pubkey?.let { add(it) }
-            addAll(mentionedPubkeys)
+            return 1
         }
 
         // Hand off to PowManager for background mining if PoW enabled
