@@ -57,8 +57,9 @@
     <string name="nostr_sheet_creating">Creating…</string>
 
     <!-- Google Sign-In / Drive Backup -->
-    <!-- Replace this empty string with your OAuth 2.0 Web Client ID from Google Cloud Console. -->
-    <string name="google_web_client_id" translatable="false">410412439051-mhcgeuvc2sjp75v8snucstfr5smrg03g.apps.googleusercontent.com</string>
+    <!-- Web client ID of a Google Cloud project that has this app registered. Empty: "Continue with Google" is not
+         offered. The ID here before was the Wisp developer's, which Google accepts only from Wisp's own builds. -->
+    <string name="google_web_client_id" translatable="false"></string>
     <string name="google_auth_starting">Starting…</string>
     <string name="google_auth_signing_in">Signing in with Google…</string>
     <string name="google_auth_checking_drive">Checking your Google Drive backup…</string>
