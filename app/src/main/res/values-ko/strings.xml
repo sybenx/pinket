@@ -394,7 +394,7 @@
     <string name="onboarding_quick_follow">빠른 팔로우</string>
     <string name="onboarding_long_press_hint">프로필 사진을 길게 누르면 팔로우/언팔로우 가능</string>
     <string name="onboarding_try_it">사용해보세요— 위 사진을 길게 누르세요</string>
-    <string name="onboarding_lightning_wallet_info">Pinket는 내장 라이트닝 지갑 또는 Nostr Wallet Connect를 통한 잽을 지원합니다. 지갑 화면에서 언제든지 설정할 수 있습니다.</string>
+    <string name="onboarding_lightning_wallet_info">잽을 보내려면 지갑 화면에서 라이트닝 지갑을 연결하세요. 언제든지 할 수 있습니다.</string>
     <string name="onboarding_setting_things_up">설정 중</string>
     <string name="onboarding_youre_all_set">준비 완료!</string>
     <string name="onboarding_mapping_graph">소셜 그래프 매핑 중…</string>

@@ -375,7 +375,7 @@
     <string name="onboarding_quick_follow">Быстрая подписка</string>
     <string name="onboarding_long_press_hint">Удерживайте аватар, чтобы подписаться или отписаться</string>
     <string name="onboarding_try_it">Попробуйте — удерживайте картинку выше</string>
-    <string name="onboarding_lightning_wallet_info">Pinket поддерживает запы со встроенным Lightning-кошельком или Nostr Wallet Connect. Настроить можно в любой момент через экран кошелька.</string>
+    <string name="onboarding_lightning_wallet_info">Чтобы отправлять запы, подключите свой Lightning-кошелёк на экране кошелька. Это можно сделать в любой момент.</string>
     <string name="onboarding_setting_things_up">Настройка</string>
     <string name="onboarding_youre_all_set">Готово!</string>
     <string name="onboarding_mapping_graph">Составление социального графа…</string>

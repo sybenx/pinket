@@ -41,6 +41,7 @@ class MainActivity : FragmentActivity() {
         NsecPasteGuard.setActivity(this)
         enableEdgeToEdge()
         deepLinkUri.value = intent?.data?.toString()
+        InterfacePreferences(this).dropOldPinketAccent()
         com.wisp.app.notify.DmNotifications.schedule(this)
         setContent {
             val prefs = remember { getSharedPreferences("wisp_settings", Context.MODE_PRIVATE) }

@@ -35,6 +35,15 @@ class InterfacePreferences(context: Context) {
     fun getAccentColor(): Int = prefs.getInt("accent_color", 0xFFFF9800.toInt())
     fun setAccentColor(colorInt: Int) = prefs.edit().putInt("accent_color", colorInt).apply()
 
+    /**
+     * Pinket up to 1.9.13 had its own default oranges. An install that saved one goes back to Wisp's; any other
+     * saved color was somebody's choice and stays.
+     */
+    fun dropOldPinketAccent() {
+        val saved = prefs.getInt("accent_color", 0)
+        if (saved == 0xFFFF8A3D.toInt() || saved == 0xFFFF6B5E.toInt()) prefs.edit().remove("accent_color").apply()
+    }
+
     fun isLargeText(): Boolean = prefs.getBoolean("large_text", false)
     fun setLargeText(enabled: Boolean) = prefs.edit().putBoolean("large_text", enabled).apply()
 

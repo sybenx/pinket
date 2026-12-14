@@ -481,7 +481,7 @@
     <string name="onboarding_quick_follow">Quick follow</string>
     <string name="onboarding_long_press_hint">Long-press any profile picture to follow or unfollow</string>
     <string name="onboarding_try_it">Try it — long-press the picture above</string>
-    <string name="onboarding_lightning_wallet_info">Pinket supports zaps with an embedded Lightning wallet or Nostr Wallet Connect. You can set this up anytime from the Wallet screen.</string>
+    <string name="onboarding_lightning_wallet_info">To send zaps, connect your Lightning wallet on the Wallet screen. You can do this anytime.</string>
     <string name="onboarding_setting_things_up">Setting things up</string>
     <string name="onboarding_youre_all_set">You\'re all set!</string>
     <string name="onboarding_mapping_graph">Mapping your social graph…</string>

@@ -208,8 +208,8 @@ fun SplashScreen(
                         drawCircle(
                             brush = androidx.compose.ui.graphics.Brush.radialGradient(
                                 colors = listOf(
-                                    Color.Black,
-                                    Color.Black.copy(alpha = 0.6f),
+                                    backgroundColor,
+                                    backgroundColor.copy(alpha = 0.6f),
                                     Color.Transparent
                                 ),
                                 radius = size.minDimension * 0.65f
@@ -225,7 +225,7 @@ fun SplashScreen(
                     fontSize = 56.sp,
                     fontWeight = FontWeight.W500
                 ),
-                color = Color.White
+                color = MaterialTheme.colorScheme.onBackground
             )
 
             Spacer(Modifier.height(32.dp))

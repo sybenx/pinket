@@ -4,19 +4,18 @@ repository: https://github.com/sybenx/pinket
 name: Pinket
 summary: A wee Nostr client for scrolling posts
 description: |
-  Pinket reads each person's posts from the relays they write to, and sends your replies
-  to the relays they read. A post in a language you don't read shows up already
-  translated. A reply from an account that several people you follow have muted arrives
-  folded shut.
+  Pinket is the Wisp app, kept working. It looks and works like Wisp did, with a lantern
+  on the icon, and the parts that broke when Wisp shut down have been repaired: trending,
+  search, followers, scheduled posts and more. Changing who you follow, mute or bookmark
+  no longer drops the rest of the list.
 
-  Also here: private messages, group chats, live streams, hashtag feeds, trending from
-  Ditto, and zaps from your own wallet over Nostr Wallet Connect. Spam is scored on the
-  phone. Long threads scroll smoothly. There is no built-in wallet, so the download is
-  66 MB. Gray, with one coral accent.
+  Also here: private messages with notifications, group chats, live streams, hashtag feeds
+  and articles. Zap from your own wallet over Nostr Wallet Connect; there is no wallet
+  built in.
 
-  Pinket is a fork of Wisp by Barry Deen, which was archived in November 2026. I build it
-  for my own daily use and release often. Pinket is an old Worcestershire word for a
-  will-o'-the-wisp. MIT, source at github.com/sybenx/pinket.
+  Pinket is a fork of Wisp by Barry Deen, which was archived in November 2026. Pinket is
+  an old Worcestershire word for a will-o'-the-wisp. MIT, source at
+  github.com/sybenx/pinket.
 license: MIT
 website: https://github.com/sybenx/pinket
 tags:
