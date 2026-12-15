@@ -47,8 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import com.wisp.app.ui.util.bind
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -127,36 +125,8 @@ fun ThreadScreen(
     val flatThread by viewModel.flatThread.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val scrollToIndex by viewModel.scrollToIndex.collectAsState()
-    val listHolder = viewModel.listHolder
-    val listState = listHolder.listState
-    // What the reader does to the thread themselves shows at once.
-    @Suppress("NAME_SHADOWING")
-    val onBlockUser: (String) -> Unit = { pubkey -> listHolder.expectChange(); onBlockUser(pubkey) }
-    @Suppress("NAME_SHADOWING")
-    val onDeleteEvent: (String, Int) -> Unit = { id, kind -> listHolder.expectChange(); onDeleteEvent(id, kind) }
-    @Suppress("NAME_SHADOWING")
-    val onReply: (NostrEvent) -> Unit = { event -> listHolder.expectChangeOnReturn(); onReply(event) }
+    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    // The note the thread was opened on stays where it is while the notes above it and the
-    // replies below it arrive. Once the reader scrolls, the rows on screen are simply held.
-    var readerScrolled by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(listState) {
-        listState.interactionSource.interactions.collect {
-            if (it is androidx.compose.foundation.interaction.DragInteraction.Start) readerScrolled = true
-        }
-    }
-    listHolder.pinKey = if (readerScrolled) null else viewModel.openedEventId
-    val shownThread = listHolder.bind(source = flatThread, context = viewModel.openedEventId)
-    com.wisp.app.ui.util.JumpLogger(listState, "thread")
-    com.wisp.app.ui.component.WarmRowsAhead(
-        listState = listState,
-        rows = shownThread,
-        upcoming = flatThread,
-        eventRepo = eventRepo,
-        autoTranslate = autoTranslate,
-        keyOf = { it.key },
-        eventOf = { (it as? ThreadItem.Post)?.event }
-    )
 
     var showRootButton by remember { mutableStateOf(false) }
     var previousIndex by remember { mutableIntStateOf(0) }
@@ -186,10 +156,10 @@ fun ThreadScreen(
     LaunchedEffect(scrollToIndex) {
         if (scrollToIndex >= 0) {
             // Wait for list to have enough items, then scroll
+            val target = scrollToIndex
             for (attempt in 0 until 10) {
-                val target = listHolder.shown.indexOfFirst { it.key == viewModel.openedEventId }
-                if (target >= 0 && listState.layoutInfo.totalItemsCount > target) {
-                    listState.scrollToItem(target)
+                if (listState.layoutInfo.totalItemsCount > target) {
+                    listState.animateScrollToItem(target)
                     break
                 }
                 kotlinx.coroutines.delay(150)
@@ -200,9 +170,9 @@ fun ThreadScreen(
 
     // After an inline expand inserts a subtree, restore the captured viewport position so the
     // note above the button stays exactly where it was.
-    LaunchedEffect(restoreAnchor, shownThread) {
+    LaunchedEffect(restoreAnchor, flatThread) {
         val (anchorKey, anchorOffset) = restoreAnchor ?: return@LaunchedEffect
-        val index = shownThread.indexOfFirst { it.key == anchorKey }
+        val index = flatThread.indexOfFirst { it.key == anchorKey }
         if (index >= 0) listState.scrollToItem(index, anchorOffset)
         restoreAnchor = null
     }
@@ -219,7 +189,6 @@ fun ThreadScreen(
             onRepost = onRepost,
             onQuote = onQuote,
             onZap = onZap,
-            moneroTips = true,
             onProfileClick = onProfileClick,
             onNoteClick = { eventId -> onQuotedNoteClick?.invoke(eventId) },
             onAddToList = onAddToList,
@@ -257,7 +226,6 @@ fun ThreadScreen(
         listState.layoutInfo.visibleItemsInfo.firstOrNull()?.let { first ->
             restoreAnchor = first.key to listState.firstVisibleItemScrollOffset
         }
-        listHolder.expectChange()
         viewModel.expandBranch(anchorId)
     }
 
@@ -288,7 +256,7 @@ fun ThreadScreen(
             )
         }
     ) { padding ->
-        if (isLoading && flatThread.isEmpty() && shownThread.isEmpty()) {
+        if (isLoading && flatThread.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentAlignment = Alignment.Center
@@ -303,7 +271,7 @@ fun ThreadScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(items = shownThread, key = { it.key }, contentType = { it.contentType }) { item ->
+                    items(items = flatThread, key = { it.key }, contentType = { it.contentType }) { item ->
                         if (item !is ThreadItem.Post) {
                             // Folded subtree — expand inline, anchoring the note above the button.
                             if (item is ThreadItem.CollapsedReplies) {
@@ -433,7 +401,6 @@ fun ThreadScreen(
                                         hasUserReposted = hasUserReposted,
                                         repostCount = repostCount,
                                         onZap = { onZap(event) },
-                                        moneroTips = true,
                                         hasUserZapped = hasUserZapped,
                                         likeCount = likeCount,
                                         replyCount = replyCount,
@@ -466,7 +433,7 @@ fun ThreadScreen(
                                         onQuotedNoteClick = onQuotedNoteClick,
                                         noteActions = noteActions,
                                         translationState = translationState,
-                                        onTranslate = { translationRepo?.translate(event) },
+                                        onTranslate = { translationRepo?.translate(event.id, event.content) },
                                         autoTranslate = autoTranslate,
                                         pollVoteCounts = pollVoteCounts,
                                         pollTotalVotes = pollTotalVotes,
@@ -558,7 +525,6 @@ fun ThreadScreen(
                                         hasUserReposted = hasUserReposted,
                                         repostCount = repostCount,
                                         onZap = { onZap(event) },
-                                        moneroTips = true,
                                         hasUserZapped = hasUserZapped,
                                         likeCount = likeCount,
                                         replyCount = replyCount,
@@ -591,7 +557,7 @@ fun ThreadScreen(
                                         onQuotedNoteClick = onQuotedNoteClick,
                                         noteActions = noteActions,
                                         translationState = translationState,
-                                        onTranslate = { translationRepo?.translate(event) },
+                                        onTranslate = { translationRepo?.translate(event.id, event.content) },
                                         autoTranslate = autoTranslate,
                                     )
                                     Row(
@@ -600,23 +566,7 @@ fun ThreadScreen(
                                             .padding(end = 16.dp, bottom = 4.dp),
                                         horizontalArrangement = Arrangement.End
                                     ) {
-                                        // Your say on a hidden reply. "Spam" goes away once
-                                        // you have said so; "Not spam" brings the reply back.
-                                        val spamActions = com.wisp.app.ui.util.LocalSpamActions.current
-                                        val votesVersion = spamActions?.version?.collectAsState()?.value
-                                        val votedSpam = remember(event.pubkey, votesVersion) {
-                                            spamActions?.authorVote?.invoke(event.pubkey) ==
-                                                com.wisp.app.repo.ReplyGate.OwnVote.SPAM
-                                        }
-                                        if (!votedSpam) {
-                                            TextButton(onClick = { spamActions?.markSpam?.invoke(event) }) {
-                                                Text(
-                                                    stringResource(R.string.btn_spam),
-                                                    style = MaterialTheme.typography.labelSmall
-                                                )
-                                            }
-                                        }
-                                        TextButton(onClick = { spamActions?.markNotSpam?.invoke(event) }) {
+                                        TextButton(onClick = { viewModel.markNotSpam(event.pubkey) }) {
                                             Text(
                                                 stringResource(R.string.thread_not_spam),
                                                 style = MaterialTheme.typography.labelSmall
@@ -626,26 +576,6 @@ fun ThreadScreen(
                                 }
                             }
                         }
-                    }
-                }
-                // Replies that belong between rows on screen wait here until asked for.
-                val waitingReplies = listHolder.held
-                if (waitingReplies > 0) {
-                    Surface(
-                        onClick = { listHolder.syncNow() },
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        shadowElevation = 4.dp,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp)
-                    ) {
-                        Text(
-                            text = if (waitingReplies == 1) "Show 1 more reply" else "Show $waitingReplies more replies",
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
                     }
                 }
                 AnimatedVisibility(
@@ -721,7 +651,7 @@ private fun SpamToggle(count: Int, expanded: Boolean, onToggle: () -> Unit) {
                 text = if (expanded) stringResource(R.string.thread_tap_to_hide)
                 else stringResource(R.string.thread_tap_to_show),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onErrorContainer
+                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.7f)
             )
         }
     }

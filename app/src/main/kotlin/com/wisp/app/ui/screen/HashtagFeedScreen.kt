@@ -1,6 +1,5 @@
 package com.wisp.app.ui.screen
 
-import com.wisp.app.ui.component.HeldRowsPill
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +51,6 @@ import com.wisp.app.ui.component.PostCard
 import com.wisp.app.repo.EventRepository
 import com.wisp.app.repo.Nip05Repository
 import com.wisp.app.repo.TranslationRepository
-import com.wisp.app.ui.util.bind
 import com.wisp.app.viewmodel.HashtagFeedViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,19 +79,6 @@ fun HashtagFeedScreen(
     val setName by viewModel.setName.collectAsState()
     val notes by viewModel.notes.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
-
-    // Rows on screen stay where they are while notes arrive; the first ones are shown together.
-    val listHolder = viewModel.listHolder
-    val listState = listHolder.listState
-    val shownNotes = listHolder.bind(source = notes, context = hashtag)
-    com.wisp.app.ui.util.JumpLogger(listState, "hashtag")
-    // Blocking someone or deleting a note is a change the reader asked for: show it at once.
-    val heldNoteActions = remember(noteActions, listHolder) {
-        noteActions.copy(
-            onBlockAuthor = { pubkey -> listHolder.expectChange(); noteActions.onBlockAuthor(pubkey) },
-            onDelete = { id, kind -> listHolder.expectChange(); noteActions.onDelete(id, kind) }
-        )
-    }
 
     val profileVersion by eventRepo.profileVersion.collectAsState()
     val reactionVersion by eventRepo.reactionVersion.collectAsState()
@@ -166,7 +153,7 @@ fun HashtagFeedScreen(
             )
         }
     ) { innerPadding ->
-        if (shownNotes.isEmpty() && (isLoading || notes.isNotEmpty())) {
+        if (isLoading && notes.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -176,14 +163,19 @@ fun HashtagFeedScreen(
                 CircularProgressIndicator(modifier = Modifier.size(32.dp))
             }
         } else {
-            Box(modifier = Modifier.fillMaxSize()) {
+            val listState = remember(hashtag) { LazyListState() }
+            LaunchedEffect(isLoading) {
+                if (!isLoading) {
+                    listState.scrollToItem(0)
+                }
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                items(items = shownNotes, key = { it.id }, contentType = { "post" }) { event ->
+                items(items = notes, key = { it.id }) { event ->
                     HashtagFeedItem(
                         event = event,
                         eventRepo = eventRepo,
@@ -193,7 +185,7 @@ fun HashtagFeedScreen(
                         replyCountVersion = replyCountVersion,
                         zapVersion = zapVersion,
                         repostVersion = repostVersion,
-                        noteActions = heldNoteActions,
+                        noteActions = noteActions,
                         nip05Repo = nip05Repo,
                         translationRepo = translationRepo,
                         autoTranslate = autoTranslate,
@@ -204,8 +196,6 @@ fun HashtagFeedScreen(
                         isZapInProgress = event.id in zapInProgressIds
                     )
                 }
-            }
-            HeldRowsPill(viewModel.listHolder, "New posts", Modifier.padding(innerPadding))
             }
         }
     }
@@ -346,7 +336,6 @@ private fun HashtagFeedItem(
     PostCard(
         event = event,
         profile = profile,
-        collapseFlagged = true,
         onReply = { noteActions.onReply(event) },
         onProfileClick = { noteActions.onProfileClick(event.pubkey) },
         onNavigateToProfile = noteActions.onProfileClick,
@@ -358,7 +347,6 @@ private fun HashtagFeedItem(
         hasUserReposted = hasUserReposted,
         repostCount = repostCount,
         onZap = { noteActions.onZap(event) },
-        moneroTips = true,
         hasUserZapped = hasUserZapped,
         likeCount = likeCount,
         replyCount = replyCount,
@@ -382,7 +370,7 @@ private fun HashtagFeedItem(
         onQuotedNoteClick = noteActions.onNoteClick,
         noteActions = noteActions,
         translationState = translationState,
-        onTranslate = { translationRepo?.translate(event) },
+        onTranslate = { translationRepo?.translate(event.id, event.content) },
         autoTranslate = autoTranslate,
         pollVoteCounts = pollVoteCounts,
         pollTotalVotes = pollTotalVotes,

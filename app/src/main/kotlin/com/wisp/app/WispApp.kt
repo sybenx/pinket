@@ -19,6 +19,7 @@ import com.wisp.app.repo.DiagnosticLogger
 import com.wisp.app.repo.ExchangeRateRepository
 import com.wisp.app.repo.KeyRepository
 import com.wisp.app.repo.ZapSender
+import com.wisp.app.schedule.ScheduledPosts
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -31,6 +32,7 @@ class WispApp : Application(), SingletonImageLoader.Factory {
         WispObjectBox.init(this)
         ZapSender.init(this)
         ExchangeRateRepository.init(this)
+        ScheduledPosts.resume(this)
     }
 
     override fun newImageLoader(context: android.content.Context): ImageLoader {

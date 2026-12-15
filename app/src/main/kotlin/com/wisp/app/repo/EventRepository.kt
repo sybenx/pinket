@@ -13,7 +13,6 @@ import com.wisp.app.nostr.Nip69
 import com.wisp.app.nostr.Nip88
 import com.wisp.app.nostr.NostrEvent
 import com.wisp.app.nostr.NostrEvent.Companion.fromJson
-import com.wisp.app.nostr.NipA3
 import com.wisp.app.nostr.ProfileData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,8 +52,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
         set(value) { _notePublisher.value = value }
 
     var metadataFetcher: MetadataFetcher? = null
-    /** NIP-A3 payment targets (kind 10133). Updates bump [profileVersionFor] for that account. */
-    var payTargetRepo: PayTargetRepository? = null
     var deletedEventsRepo: DeletedEventsRepository? = null
     var currentUserPubkey: String? = null
     var eventPersistence: EventPersistence? = null
@@ -150,16 +147,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
     // Isolated relay feed state — completely separate from the main feed pipeline
     private val relayFeedList = mutableListOf<NostrEvent>()
     private val relayFeedIds = HashSet<String>()
-    // True while the relay feed holds a trending list (relay-ranked, not chronological)
-    @Volatile private var relayFeedIsTrending = false
-    // Who engaged with each target event and when, so the trending feed can drop posts whose
-    // engagement was manufactured (see InflatedEngagement)
-    private class EngagerTally {
-        val reactions = ConcurrentHashMap<String, Int>()  // pubkey -> reaction count
-        val reactedAt = ConcurrentHashMap<String, Long>()  // pubkey -> first reaction time
-        val repostedAt = ConcurrentHashMap<String, Long>()  // pubkey -> first repost time
-    }
-    private val engagerTally = LruCache<String, EngagerTally>(15000)
     private val _relayFeed = MutableStateFlow<List<NostrEvent>>(emptyList())
     val relayFeed: StateFlow<List<NostrEvent>> = _relayFeed
 
@@ -215,9 +202,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
     val reactionVersion: StateFlow<Int> = _reactionVersion
     // Per-target-event dedup sets — evict with the same lifecycle as their count caches
     private val countedReactionIds = LruCache<String, MutableSet<String>>(15000)
-    // Each counted reaction: its own id -> what it added, so a deletion can take it back off
-    private class CountedReaction(val targetId: String, val emoji: String, val pubkey: String)
-    private val countedReactions = LruCache<String, CountedReaction>(30000)
     private val countedZapIds = LruCache<String, MutableSet<String>>(15000)
     // Reply dedup: parentEventId -> set of counted reply event IDs (LRU so it evicts with replyCounts)
     private val countedReplyIds = LruCache<String, MutableSet<String>>(15000)
@@ -303,10 +287,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
     /** Reactive addressable-event observation keyed by kind:author:d-tag. */
     fun observeAddressableEvent(kind: Int, author: String, dTag: String): Flow<NostrEvent?> =
         addressObservations.observe(addressKey(kind, author, dTag))
-
-    /** Memory-only addressable lookup (newest visible) — safe to call from composition. */
-    fun peekAddressableEvent(kind: Int, author: String, dTag: String): NostrEvent? =
-        synchronized(this) { addressSnapshot(addressKey(kind, author, dTag)) }
 
     /** Newest visible event for [key], from the capped index or still in [eventCache]. */
     private fun addressSnapshot(key: String): NostrEvent? {
@@ -502,7 +482,7 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
     @Volatile private var relaySourceDirtyFlag = false
     @Volatile private var pollVoteDirty = false
 
-    private val WOT_EXEMPT_KINDS = intArrayOf(0, 3, 4, 10002, 10050, 1059, 13, 14, NipA3.KIND_PAYMENT_TARGETS)
+    private val WOT_EXEMPT_KINDS = intArrayOf(0, 3, 4, 10002, 10050, 1059, 13, 14)
 
     fun isWotFiltered(pubkey: String, kind: Int): Boolean {
         if (safetyPrefs?.wotFilterEnabled?.value != true) return false
@@ -526,8 +506,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
         }
         if (!seenEventIds.add(event.id)) return  // atomic dedup across all relay threads
         if (event.created_at > System.currentTimeMillis() / 1000 + 30) return  // reject future-dated notes (30s grace for clock skew)
-        // Before mute/WoT filtering: inflated counts come from exactly the accounts those drop
-        if (event.kind == 7 || event.kind == 6) tallyEngager(event)
         if (muteRepo?.isBlocked(event.pubkey) == true) return
         if ((event.kind == 1 || event.kind == Nip22.KIND_COMMENT || event.kind == 30023 || event.kind == 20 || event.kind == 21 || event.kind == 22 || event.kind == Nip69.KIND_ZAP_POLL) && muteRepo?.containsMutedWord(event.content) == true) return
         if (event.kind == 1 || event.kind == Nip22.KIND_COMMENT) {
@@ -568,7 +546,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
                     updateAccountRegistryIfKnownAccount(event.pubkey, updated)
                 }
             }
-            NipA3.KIND_PAYMENT_TARGETS -> processPayTargets(event)
             1 -> {
                 // Only show root notes in feed, not replies
                 val isReply = Nip10.isReply(event)
@@ -643,10 +620,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
             5 -> {
                 val deletedIds = Nip09.getDeletedEventIds(event)
                 for (id in deletedIds) {
-                    if (uncountReaction(id, event.pubkey)) {
-                        deletedEventsRepo?.markDeleted(id)
-                        continue
-                    }
                     val target = eventCache[id] ?: notePublisher?.publications?.value?.get(id)?.event
                     if (target == null || target.pubkey == event.pubkey) {
                         deletedEventsRepo?.markDeleted(id)
@@ -711,36 +684,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
         }
     }
 
-    /**
-     * Takes a reaction back off its post when its author deletes it. False when [reactionId]
-     * isn't a reaction we counted, or [deleterPubkey] didn't write it.
-     */
-    private fun uncountReaction(reactionId: String, deleterPubkey: String): Boolean {
-        val counted = countedReactions.get(reactionId) ?: return false
-        if (counted.pubkey != deleterPubkey) return false
-        countedReactions.remove(reactionId)
-        val mine = userReactions.get("${counted.targetId}:${counted.pubkey}")
-        if (mine != null) {
-            // Already taken off here when this phone sent the deletion
-            if (counted.pubkey == currentUserPubkey && mine[counted.emoji] != reactionId) return true
-            mine.remove(counted.emoji, reactionId)
-        }
-        reactionCounts.get(counted.targetId)?.let { counts ->
-            val current = counts[counted.emoji] ?: 0
-            if (current > 1) counts[counted.emoji] = current - 1 else counts.remove(counted.emoji)
-        }
-        reactionDetails.get(counted.targetId)?.let { details ->
-            val pubkeys = details[counted.emoji]
-            if (pubkeys != null) {
-                synchronized(pubkeys) { pubkeys.remove(counted.pubkey) }
-                if (pubkeys.isEmpty()) details.remove(counted.emoji)
-            }
-        }
-        reactionDirty = true
-        markEventVersionDirty(counted.targetId)
-        return true
-    }
-
     private fun addReaction(event: NostrEvent) {
         if (isWotFiltered(event.pubkey, event.kind)) return
         val targetEventId = event.tags.lastOrNull { it.size >= 2 && it[0] == "e" }?.get(1)
@@ -751,7 +694,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
             ?: mutableSetOf<String>().also { countedReactionIds.put(targetEventId, it) }
         synchronized(dedupSet) { if (!dedupSet.add(event.id)) return }
         val emoji = if (event.content.isBlank() || event.content == "+") "❤️" else event.content
-        countedReactions.put(event.id, CountedReaction(targetEventId, emoji, event.pubkey))
 
         // Cache custom emoji URLs from reaction event tags
         val emojiTags = Nip30.parseEmojiTags(event)
@@ -1043,7 +985,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
                 updateAccountRegistryIfKnownAccount(event.pubkey, updated)
             }
         }
-        if (event.kind == NipA3.KIND_PAYMENT_TARGETS) processPayTargets(event)
         // NIP-38: process user status in cacheEvent path too (addEvent dedup may skip it)
         if (event.kind == 30315) processUserStatus(event)
         _quotedEventVersion.value++
@@ -1126,12 +1067,7 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
     }
 
     fun getEvent(id: String): NostrEvent? {
-        val event = eventCache[id] ?: eventPersistence?.getEvent(id)?.also {
-            eventCache[id] = it
-            // A disk hit must wake observers the way a relay arrival does; otherwise a quote card
-            // waiting on this id stays on "Loading note..." (requestQuotedEvent sees it cached and stops).
-            trackIncoming(it)
-        }
+        val event = eventCache[id] ?: eventPersistence?.getEvent(id)?.also { eventCache[id] = it }
         if (event != null && muteRepo?.isBlocked(event.pubkey) == true) return null
         return event
     }
@@ -1315,36 +1251,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
     fun bumpEventCacheVersion() { _eventCacheVersion.value++ }
 
     fun getProfileData(pubkey: String): ProfileData? = profileRepo?.get(pubkey)
-
-    private fun processPayTargets(event: NostrEvent) {
-        if (payTargetRepo?.updateFromEvent(event) != null) {
-            profileDirty = true
-            markProfileVersionDirty(event.pubkey)
-        }
-    }
-
-    /** Newest in-memory event of [kind] by [pubkey]. Scans the cache; for one-off use (saving), not composition. */
-    fun newestCachedEvent(kind: Int, pubkey: String): NostrEvent? =
-        eventCache.values.asSequence()
-            .filter { it.kind == kind && it.pubkey == pubkey }
-            .maxByOrNull { it.created_at }
-
-    /** Newest kind 10133 list known for [pubkey], or null. Memory/prefs only. */
-    fun getPayTargets(pubkey: String): PayTargetList? = payTargetRepo?.get(pubkey)
-
-    /**
-     * What [pubkey] can be paid with: Bitcoin when the profile has a lightning
-     * address, Monero when their kind 10133 lists a valid address. Changes are
-     * signalled through [profileVersionFor], the same as profile changes.
-     */
-    fun getPayOptions(pubkey: String): PayOptions =
-        PayOptions.of(getProfileData(pubkey), getPayTargets(pubkey))
-
-    /** Queue a kind 10133 lookup for [pubkey] unless one finished recently. Cheap to call often. */
-    fun requestPayTargetsIfMissing(pubkey: String) {
-        if (payTargetRepo?.needsLookup(pubkey) != true) return
-        metadataFetcher?.addToPendingPayTargets(pubkey)
-    }
 
     /**
      * Keep the drawer's account switcher in sync with the newest kind 0 for
@@ -1936,9 +1842,7 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
     }
 
     private fun trendingFeedAppend(event: NostrEvent) {
-        if (isInflatedEngagement(event.id)) return
         synchronized(relayFeedList) {
-            relayFeedIsTrending = true
             if (!relayFeedIds.add(event.id)) return
             relayFeedList.add(event)  // append to end — preserves relay ordering
         }
@@ -1946,36 +1850,8 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
         relayFeedInserted.trySend(Unit)
     }
 
-    /** Records a reaction (kind 7) or repost (kind 6) against the event it targets. */
-    private fun tallyEngager(event: NostrEvent) {
-        val targetEventId = event.tags.lastOrNull { it.size >= 2 && it[0] == "e" }?.get(1) ?: return
-        val tally = engagerTally.get(targetEventId)
-            ?: EngagerTally().also { engagerTally.put(targetEventId, it) }
-        if (event.kind == 7) {
-            tally.reactions.merge(event.pubkey, 1, Int::plus)
-            tally.reactedAt.merge(event.pubkey, event.created_at, ::minOf)
-        } else {
-            tally.repostedAt.merge(event.pubkey, event.created_at, ::minOf)
-        }
-        if (relayFeedIsTrending && isInflatedEngagement(targetEventId)) dropFromTrendingFeed(targetEventId)
-    }
-
-    private fun isInflatedEngagement(eventId: String): Boolean {
-        val tally = engagerTally.get(eventId) ?: return false
-        return InflatedEngagement.isInflated(tally.reactions, tally.reactedAt, tally.repostedAt)
-    }
-
-    private fun dropFromTrendingFeed(eventId: String) {
-        synchronized(relayFeedList) {
-            if (!relayFeedIsTrending || !relayFeedIds.remove(eventId)) return
-            relayFeedList.removeAll { it.id == eventId }
-        }
-        relayFeedInserted.trySend(Unit)
-    }
-
     private fun relayFeedBinaryInsert(event: NostrEvent, sortTime: Long = event.created_at) {
         synchronized(relayFeedList) {
-            relayFeedIsTrending = false
             if (!relayFeedIds.add(event.id)) return
             var low = 0
             var high = relayFeedList.size
@@ -1991,7 +1867,6 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
 
     fun clearRelayFeed() {
         synchronized(relayFeedList) {
-            relayFeedIsTrending = false
             relayFeedList.clear()
             relayFeedIds.clear()
         }
@@ -2029,13 +1904,11 @@ class EventRepository(val profileRepo: ProfileRepository? = null, val muteRepo: 
         reactionCounts.evictAll()
         userReactions.evictAll()
         reactionDetails.evictAll()
-        engagerTally.evictAll()
         reactionEmojiUrls.evictAll()
         zapDetails.evictAll()
         userReposts.evictAll()
         userZaps.evictAll()
         countedReactionIds.evictAll()
-        countedReactions.evictAll()
         countedZapIds.evictAll()
         countedReplyIds.evictAll()
         rootReplyIds.clear()

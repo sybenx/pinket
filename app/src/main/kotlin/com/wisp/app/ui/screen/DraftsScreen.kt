@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -73,7 +72,6 @@ fun DraftsScreen(
 ) {
     val drafts by viewModel.drafts.collectAsState()
     val scheduledPosts by viewModel.scheduledPosts.collectAsState()
-    val scheduledLoading by viewModel.scheduledLoading.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(initialTab) }
 
@@ -122,7 +120,6 @@ fun DraftsScreen(
                 )
                 1 -> ScheduledTab(
                     posts = scheduledPosts,
-                    loading = scheduledLoading,
                     userProfile = userProfile,
                     onDelete = onDeleteScheduled
                 )
@@ -161,16 +158,10 @@ private fun DraftsTab(
 @Composable
 private fun ScheduledTab(
     posts: List<NostrEvent>,
-    loading: Boolean,
     userProfile: ProfileData?,
     onDelete: (String) -> Unit
 ) {
     when {
-        loading && posts.isEmpty() -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        }
         posts.isEmpty() -> {
             EmptyState(
                 icon = { Icon(Icons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)) },

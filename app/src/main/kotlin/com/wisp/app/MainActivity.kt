@@ -38,12 +38,11 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        InterfacePreferences(this).migrateBrand()
         NsecPasteGuard.setActivity(this)
         enableEdgeToEdge()
         deepLinkUri.value = intent?.data?.toString()
+        InterfacePreferences(this).dropOldPinketAccent()
         com.wisp.app.notify.DmNotifications.schedule(this)
-        com.wisp.app.ui.theme.PinketLook.old = InterfacePreferences(this).isOldLook()
         setContent {
             val prefs = remember { getSharedPreferences("wisp_settings", Context.MODE_PRIVATE) }
             val interfacePrefs = remember { InterfacePreferences(this@MainActivity) }

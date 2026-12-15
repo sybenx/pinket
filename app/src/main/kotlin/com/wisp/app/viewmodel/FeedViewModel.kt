@@ -31,7 +31,6 @@ import com.wisp.app.db.EventPersistence
 import com.wisp.app.db.WispObjectBox
 import com.wisp.app.repo.EventRepository
 import com.wisp.app.repo.ExtendedNetworkRepository
-import com.wisp.app.repo.PayTargetRepository
 import com.wisp.app.repo.SocialGraphDb
 import com.wisp.app.repo.Nip05Repository
 import com.wisp.app.repo.KeyRepository
@@ -136,8 +135,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         zapSender.signer = s
         registerAuthSigner()
         listWriter.refreshOverlay()
-        // Kept copies with a private part wait for the signer to be read.
-        wipeGuard.requestRefresh()
         // A mute list loaded while no signer was set has its private part unread: read it now.
         val mutes = ownListStore?.latest(com.wisp.app.nostr.Nip51.KIND_MUTE_LIST)
         if (mutes != null && mutes.pubkey.equals(s.pubkeyHex, ignoreCase = true)) {
@@ -172,7 +169,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     )
     val healthTracker = RelayHealthTracker(app, pubkeyHex)
     val profileRepo = ProfileRepository(app)
-    val payTargetRepo = PayTargetRepository(app)
     val muteRepo = MuteRepository(app, pubkeyHex)
     val nip05Repo = Nip05Repository()
     val relayHintStore = RelayHintStore(app)
@@ -188,7 +184,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         it.deletedEventsRepo = deletedEventsRepo
         it.eventPersistence = eventPersistence
         it.keyRepo = keyRepo
-        it.payTargetRepo = payTargetRepo
     }
     val contactRepo = ContactRepository(app, pubkeyHex).also {
         eventRepo.contactRepo = it
@@ -266,7 +261,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     )
     val safetyPrefs = SafetyPreferences(app, pubkeyHex)
     val spamAuthorCache = com.wisp.app.repo.SpamAuthorCache()
-    val spamVotes = com.wisp.app.repo.SpamVotesRepository(socialGraphDb, safetyPrefs)
     @Volatile
     var nspamClassifier: com.wisp.app.ml.NSpamClassifier? = null
         private set
@@ -278,20 +272,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         notifRepo.safetyPrefs = safetyPrefs
         notifRepo.contactRepo = contactRepo
         notifRepo.extendedNetworkRepo = extendedNetworkRepo
-        notifRepo.spamVotes = spamVotes
-        // Posts about to scroll into view get their fingerprint made ahead of
-        // time, so a row knows whether it is folded when it is first drawn.
-        com.wisp.app.ui.component.RowWarmup.spamWarm = { event ->
-            if (spamVotes.snapshot.hasFingerprintVotes) spamVotes.fingerprint(event)
-        }
-        // A vote, or new data about who your follows mute and report, can change
-        // which replies are hidden: run the decision again for notifications.
-        viewModelScope.launch(Dispatchers.Default) {
-            spamVotes.version.collect { notifRepo.reevaluateSpam() }
-        }
-        viewModelScope.launch(Dispatchers.Default) {
-            extendedNetworkRepo.replySignalsVersion.collect { notifRepo.reevaluateSpam() }
-        }
         // Re-apply the web of trust filter to notifications already accepted while
         // the graph was missing (fail-open window) or before the user toggled it on.
         viewModelScope.launch(Dispatchers.Default) {
@@ -312,14 +292,14 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     val customEmojiRepo = CustomEmojiRepository(app, pubkeyHex)
-    val translationRepo = TranslationRepository(app) { getUserPubkey() }
+    val translationRepo = TranslationRepository()
     val zapPrefs = ZapPreferences(app, pubkeyHex)
     val powPrefs = PowPreferences(app)
     private val processingDispatcher = Dispatchers.Default
 
     val metadataFetcher = MetadataFetcher(
         relayPool, outboxRouter, subManager, profileRepo, eventRepo,
-        accountScope, processingDispatcher, payTargetRepo
+        accountScope, processingDispatcher
     ).also {
         eventRepo.metadataFetcher = it
         it.quoteRelayProvider = {
@@ -362,9 +342,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         onHiddenSetsChanged = {
             listWriter.refreshOverlay()
             setsOverlayTick.value++
-        },
-        // Null only while the view model is still being built (the guard checks everything once it starts).
-        onGuardedListApplied = { (wipeGuard as WipeGuard?)?.requestRefresh() }
+        }
     )
 
     /** Bumped when the sets hidden here change outside ListWriter (start-up move, a deletion request arrived). */
@@ -397,26 +375,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         scope = accountScope,
         project = { eventRouter.applyOwnList(it) }
     )
-
-    /**
-     * Notices when one of your lists lost entries in another app, with the fuller copy kept here (WipeGuard).
-     * The feed shows the oldest open one.
-     */
-    val wipeGuard: WipeGuard = WipeGuard(account = { listAccount() }, writer = listWriter, scope = accountScope)
-    val wipeNotices: StateFlow<List<WipeNotice>> = wipeGuard.notices
-    val wipeBusy: StateFlow<String?> = wipeGuard.busy
-
-    fun putBackMissing(notice: WipeNotice) {
-        accountScope.launch { wipeGuard.putBack(notice) }
-    }
-
-    fun leaveMissing(notice: WipeNotice) {
-        accountScope.launch { wipeGuard.leaveIt(notice) }
-    }
-
-    init {
-        wipeGuard.requestRefresh()
-    }
 
     init {
         // Buttons show pending list changes at once (the projections still change only from a signed version).
@@ -531,20 +489,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         else if (type == FeedType.RELAY || type == FeedType.TRENDING) relay else main
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Keeps the feed rows on screen in place while the feed changes; outlives the screen. */
-    val feedListHolder = com.wisp.app.ui.util.StableListHolder<NostrEvent>(keyOf = { it.id })
-
-    /** Keeps the bookmarks rows on screen in place while their notes come in; outlives the screen. */
-    val bookmarksListHolder = com.wisp.app.ui.util.StableListHolder<NostrEvent>(keyOf = { it.id })
-
-    private val bookmarkSetListHolders = HashMap<String, com.wisp.app.ui.util.StableListHolder<NostrEvent>>()
-
-    /** The same, one per bookmark set, so each set comes back to its own row. */
-    fun bookmarkSetListHolder(pubkey: String, dTag: String): com.wisp.app.ui.util.StableListHolder<NostrEvent> =
-        bookmarkSetListHolders.getOrPut("$pubkey:$dTag") {
-            com.wisp.app.ui.util.StableListHolder<NostrEvent>(keyOf = { it.id })
-        }
-
     val liveNowStreams: StateFlow<List<com.wisp.app.repo.LiveStream>> = liveStreamRepo.liveStreams
         .map { streams ->
             streams.values
@@ -575,30 +519,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val initialLoadDone: StateFlow<Boolean> = feedSub.initialLoadDone
-
-    // The reply signals (ReplyGate) need the follows' graph, which used to be built
-    // only from the Social Graph screen. Once per account per app start, after the
-    // initial feed load, build it in the background when it is missing or stale.
-    private val replySignalDiscoveryTried =
-        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
-
-    init {
-        viewModelScope.launch {
-            initialLoadDone.collect { done ->
-                if (!done) return@collect
-                val pk = getUserPubkey() ?: return@collect
-                if (!safetyPrefs.muteSignalEnabled.value && !safetyPrefs.followSignalEnabled.value) return@collect
-                if (!replySignalDiscoveryTried.add(pk)) return@collect
-                launch(Dispatchers.Default) {
-                    kotlinx.coroutines.delay(2_000)
-                    if (getUserPubkey() != pk) return@launch
-                    if (!extendedNetworkRepo.needsReplySignalRefresh()) return@launch
-                    Log.d("FeedVM", "Building follows graph for reply signals")
-                    extendedNetworkRepo.discoverNetwork()
-                }
-            }
-        }
-    }
     val initLoadingState: StateFlow<InitLoadingState> = feedSub.initLoadingState
     val feedType: StateFlow<FeedType> = feedSub.feedType
     val selectedRelay: StateFlow<String?> = feedSub.selectedRelay
@@ -624,7 +544,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
 
     fun getUserPubkey(): String? = keyRepo.getPubkeyHex()
     fun resetNewNoteCount() = eventRepo.resetNewNoteCount()
-    fun translateEvent(event: NostrEvent) = translationRepo.translate(event)
+    fun translateEvent(eventId: String, content: String) = translationRepo.translate(eventId, content)
     fun queueProfileFetch(pubkey: String) = metadataFetcher.queueProfileFetch(pubkey)
     fun forceProfileFetch(pubkey: String) = metadataFetcher.forceProfileFetch(pubkey)
     fun markLoadingComplete() = feedSub.markLoadingComplete()
@@ -638,7 +558,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         // Logging out drops this account's kept list versions and pending changes (not what it has ever seen).
         if (clearPersisted) ownListStore?.clear()
         ownListStore = null
-        wipeGuard.clear()
         startup.resetForAccountSwitch(clearPersisted)
         groupRepo.clear()
         liveStreamRepo.clear()
@@ -649,7 +568,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         for ((name, block) in listOf<Pair<String, suspend () -> Unit>>(
             "events" to { eventPersistence?.flush() },
             "profiles" to { profileRepo.flush() },
-            "pay targets" to { payTargetRepo.flush() },
             "relay lists" to { relayListRepo.flush() }
         )) {
             try {
@@ -664,8 +582,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         safetyPrefs.reload(getUserPubkey())
         ownListStore = getUserPubkey()?.let { openOwnListStore(getApplication(), it) }
         startup.reloadForNewAccount()
-        // After the line above: it re-points the graph database to the new account.
-        spamVotes.reload()
         listCrud.migrateSets()
         setsOverlayTick.value++
         resyncEditorLists()
@@ -676,7 +592,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         )
         accountScope.start()
         listWriter.refreshOverlay()
-        wipeGuard.requestRefresh()
         if (resumePublications) startPublications()
     }
 
@@ -788,55 +703,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     /** Open the "No follow list found" dialog (another screen's follow was refused with NEEDS_CONFIRM). */
     fun askFirstFollow(pubkey: String) = socialActions.askFirstFollow(listOf(pubkey))
     fun blockUser(pubkey: String) = socialActions.blockUser(pubkey)
-
-    /**
-     * "Spam" on a post: remembered on this device for the author and for what
-     * the post looks like, and published as a spam report so other people's
-     * filters can use it.
-     */
-    fun markSpam(event: NostrEvent) {
-        viewModelScope.launch(Dispatchers.Default) {
-            val name = profileRepo.get(event.pubkey)?.displayString
-            spamVotes.voteSpam(event, name)
-            val reportId = socialActions.reportSpam(event) ?: return@launch
-            spamVotes.setReportId(event.pubkey, reportId)
-        }
-    }
-
-    /** "Not spam" on a post. Stays on this device; an earlier report of the author is withdrawn. */
-    fun markNotSpam(event: NostrEvent) {
-        viewModelScope.launch(Dispatchers.Default) {
-            val name = profileRepo.get(event.pubkey)?.displayString
-            val withdrawn = spamVotes.voteNotSpam(event, name)
-            socialActions.withdrawSpamReports(withdrawn)
-        }
-    }
-
-    /**
-     * Whether lists of posts (feed, search, quotes) fold [event] away as spam:
-     * your own vote on the author or on what the post looks like, or the
-     * follows' mutes and reports rule. The model is not asked here; it only
-     * judges replies. Memory lookups only.
-     */
-    fun isFlaggedPost(event: NostrEvent): Boolean {
-        if (!safetyPrefs.spamFilterEnabled.value) return false
-        if (event.pubkey == getUserPubkey() || contactRepo.isFollowing(event.pubkey)) return false
-        return com.wisp.app.repo.ReplyGate.settledVerdict(
-            ownVote = spamVotes.voteFor(event),
-            flaggedBy = extendedNetworkRepo.flaggedByFollowsCount(event.pubkey),
-            followedBy = extendedNetworkRepo.followedByFollowsCount(event.pubkey),
-            muteSignalEnabled = safetyPrefs.muteSignalEnabled.value,
-            followSignalEnabled = safetyPrefs.followSignalEnabled.value
-        ) == com.wisp.app.repo.ReplyGate.Verdict.HIDE
-    }
-
-    /** Takes one vote back from the review list. */
-    fun undoSpamVote(vote: com.wisp.app.repo.SpamVote) {
-        viewModelScope.launch(Dispatchers.Default) {
-            val removed = spamVotes.undo(vote.type, vote.key)
-            socialActions.withdrawSpamReports(listOfNotNull(removed?.reportId))
-        }
-    }
     fun unblockUser(pubkey: String) = socialActions.unblockUser(pubkey)
     fun sendRepost(event: NostrEvent) = socialActions.sendRepost(event)
     fun sendReaction(event: NostrEvent, content: String = "+") = socialActions.toggleReaction(event, content)
@@ -1102,7 +968,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()).launch(kotlinx.coroutines.Dispatchers.IO) {
             try { eventPersistence?.shutdown() } catch (e: Exception) { Log.w("FeedVM", "Event persistence shutdown failed", e) }
             try { profileRepo.shutdown() } catch (e: Exception) { Log.w("FeedVM", "Profile persistence shutdown failed", e) }
-            try { payTargetRepo.shutdown() } catch (e: Exception) { Log.w("FeedVM", "Pay target persistence shutdown failed", e) }
             try { relayListRepo.shutdown() } catch (e: Exception) { Log.w("FeedVM", "Relay list persistence shutdown failed", e) }
         }
     }

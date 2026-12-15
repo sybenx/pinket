@@ -9,15 +9,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Scheduled posts go out on time. Granted without asking. Google Play allows USE_EXACT_ALARM only for clock
+         and calendar apps, so a Play release would have to drop it (posts could then be up to an hour late). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
-    <!-- Monero tips hand off to the phone's wallet app via monero: links. -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="monero" />
-        </intent>
-    </queries>
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
         android:name=".WispApp"
@@ -53,6 +50,7 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+        <receiver android:name=".schedule.ScheduledPostReceiver" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

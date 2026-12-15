@@ -60,7 +60,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -79,7 +78,6 @@ import kotlinx.coroutines.launch
 private val AVATAR_SIZE = 44.dp
 private val AVATAR_GAP = 4.dp
 
-
 @Composable
 fun SplashScreen(
     viewModel: SplashViewModel,
@@ -96,7 +94,6 @@ fun SplashScreen(
     val profilePictures by viewModel.profilePictures.collectAsState()
     val backgroundColor = MaterialTheme.colorScheme.background
     val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
-    val onDarkScreen = backgroundColor.luminance() < 0.5f
 
     var showNostrSheet by remember { mutableStateOf(startOnSignIn) }
     var showQrScanner by remember { mutableStateOf(false) }
@@ -112,8 +109,7 @@ fun SplashScreen(
 
         val rows = (pics.size + cols - 1) / cols
 
-        // Lantern look: the lantern alone on the dark, no wall of profile pictures.
-        if (com.wisp.app.ui.theme.PinketLook.old) Column(modifier = Modifier.align(Alignment.TopCenter)) {
+        Column(modifier = Modifier.align(Alignment.TopCenter)) {
             for (row in 0 until rows) {
                 Row {
                     for (col in 0 until cols) {
@@ -184,7 +180,7 @@ fun SplashScreen(
                 initialValue = 0f,
                 targetValue = -8f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(if (com.wisp.app.ui.theme.PinketLook.old) 1200 else 3500, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    animation = tween(1200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                     repeatMode = RepeatMode.Reverse
                 ),
                 label = "bob"
@@ -193,8 +189,7 @@ fun SplashScreen(
                 initialValue = -3f,
                 targetValue = 3f,
                 animationSpec = infiniteRepeatable(
-                    animation = if (com.wisp.app.ui.theme.PinketLook.old) tween(2400, easing = LinearEasing)
-                        else tween(3500, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    animation = tween(2400, easing = LinearEasing),
                     repeatMode = RepeatMode.Reverse
                 ),
                 label = "sway"
@@ -204,24 +199,17 @@ fun SplashScreen(
                 contentDescription = stringResource(R.string.cd_wisp_logo),
                 tint = Color.Unspecified,
                 modifier = Modifier
-                    .size(if (com.wisp.app.ui.theme.PinketLook.old) 96.dp else 260.dp)
+                    .size(96.dp)
                     .graphicsLayer {
                         translationY = bob * density
-                        if (com.wisp.app.ui.theme.PinketLook.old) {
-                            rotationZ = sway
-                        } else {
-                            rotationZ = sway * 0.5f
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.1f)
-                        }
+                        rotationZ = sway
                     }
                     .drawBehind {
-                        // The dark halo only belongs on a dark screen; on a light one it is a smudge.
-                        if (!onDarkScreen) return@drawBehind
                         drawCircle(
                             brush = androidx.compose.ui.graphics.Brush.radialGradient(
                                 colors = listOf(
-                                    Color.Black,
-                                    Color.Black.copy(alpha = 0.6f),
+                                    backgroundColor,
+                                    backgroundColor.copy(alpha = 0.6f),
                                     Color.Transparent
                                 ),
                                 radius = size.minDimension * 0.65f
@@ -231,52 +219,49 @@ fun SplashScreen(
                     }
             )
             Text(
-                text = if (com.wisp.app.ui.theme.PinketLook.old) stringResource(R.string.auth_wisp) else "Pinket",
-                style = if (com.wisp.app.ui.theme.PinketLook.old) MaterialTheme.typography.titleLarge.copy(
+                text = stringResource(R.string.auth_wisp),
+                style = MaterialTheme.typography.titleLarge.copy(
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 56.sp,
                     fontWeight = FontWeight.W500
-                ) else MaterialTheme.typography.titleLarge.copy(
-                    fontFamily = com.wisp.app.ui.theme.PinketSerif,
-                    fontSize = 46.sp,
-                    fontWeight = FontWeight.Normal
                 ),
-                // The theme's text colour, so the wordmark reads on light screens too.
                 color = MaterialTheme.colorScheme.onBackground
             )
 
             Spacer(Modifier.height(32.dp))
 
-            Button(
-                onClick = onContinueWithGoogle,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF131314),
-                    contentColor = Color(0xFFE3E3E3)
-                ),
-                border = BorderStroke(1.dp, Color(0xFF8E918F))
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_google_g),
-                    contentDescription = null,
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.splash_continue_with_google),
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp
+            if (stringResource(R.string.google_web_client_id).isNotBlank()) {
+                Button(
+                    onClick = onContinueWithGoogle,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF131314),
+                        contentColor = Color(0xFFE3E3E3)
+                    ),
+                    border = BorderStroke(1.dp, Color(0xFF8E918F))
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_google_g),
+                        contentDescription = null,
+                        tint = Color.Unspecified,
+                        modifier = Modifier.size(20.dp)
                     )
-                )
-            }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.splash_continue_with_google),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp
+                        )
+                    )
+                }
 
-            Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(8.dp))
+            }
 
             Button(
                 onClick = { showNostrSheet = true },

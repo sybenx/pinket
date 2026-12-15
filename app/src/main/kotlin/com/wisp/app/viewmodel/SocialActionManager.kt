@@ -198,47 +198,6 @@ class SocialActionManager(
         listWriter?.submit(Nip51.KIND_MUTE_LIST, listOf("word", w), wanted, place = ListPlace.PRIVATE_OR_PUBLIC, onResult = onResult)
     }
 
-    /**
-     * Publishes a spam report for [event] and returns its id, or null when
-     * this login cannot sign. A private post is reported by author only, so
-     * its id never reaches public servers.
-     */
-    suspend fun reportSpam(event: NostrEvent): String? {
-        val s = getSigner() ?: run {
-            android.util.Log.d("SocialActions", "Spam report skipped: this login cannot sign")
-            return null
-        }
-        return try {
-            val tags = com.wisp.app.repo.NetworkReportSignals.buildSpamReportTags(
-                eventId = if (eventRepo.isPrivate(event.id)) null else event.id,
-                authorPubkey = event.pubkey
-            )
-            val report = s.signEvent(
-                kind = com.wisp.app.repo.NetworkReportSignals.KIND_REPORT, content = "", tags = tags
-            )
-            val sent = relayPool.sendToWriteRelays(ClientMessage.event(report))
-            android.util.Log.d("SocialActions", "Spam report ${report.id.take(12)} sent to $sent servers")
-            report.id
-        } catch (e: Exception) {
-            android.util.Log.w("SocialActions", "Spam report failed", e)
-            null
-        }
-    }
-
-    /** Asks for earlier spam reports to be deleted (the vote was taken back). */
-    suspend fun withdrawSpamReports(reportIds: List<String>) {
-        if (reportIds.isEmpty()) return
-        val s = getSigner() ?: return
-        try {
-            val tags = Nip09.buildDeletionTags(reportIds, com.wisp.app.repo.NetworkReportSignals.KIND_REPORT)
-            val deletion = s.signEvent(kind = 5, content = "", tags = tags)
-            relayPool.sendToWriteRelays(ClientMessage.event(deletion))
-        } catch (e: Exception) {
-            android.util.Log.w("SocialActions", "Spam report withdrawal failed", e)
-        }
-    
-    }
-
     /** Muted threads are local only and never written to the mute list. */
     fun muteThread(rootEventId: String) {
         muteRepo.muteThread(rootEventId)
@@ -313,9 +272,6 @@ class SocialActionManager(
                     relayPool.sendToWriteRelays(ClientMessage.event(deletionEvent))
                     eventRepo.removeReaction(event.id, myPubkey, emoji)
                 } else {
-                    // The plain heart is "+" on the wire (NIP-25). Other apps drop a reaction
-                    // with nothing in it.
-                    val content = emoji.ifBlank { "+" }
                     val shortcodeMatch = Nip30.shortcodeRegex.matchEntire(emoji)
                     var tags: List<List<String>> = if (shortcodeMatch != null) {
                         val shortcode = shortcodeMatch.groupValues[1]
@@ -342,7 +298,7 @@ class SocialActionManager(
                             Nip13.mine(
                                 pubkeyHex = myPubkey,
                                 kind = 7,
-                                content = content,
+                                content = emoji,
                                 tags = tags,
                                 targetDifficulty = powPrefs.getReactionDifficulty(),
                                 createdAt = pinned
@@ -354,7 +310,7 @@ class SocialActionManager(
                         createdAt = System.currentTimeMillis() / 1000
                     }
 
-                    val reactionEvent = s.signEvent(kind = 7, content = content, tags = tags, createdAt = createdAt)
+                    val reactionEvent = s.signEvent(kind = 7, content = emoji, tags = tags, createdAt = createdAt)
                     val msg = ClientMessage.event(reactionEvent)
                     outboxRouter.publishToInbox(msg, event.pubkey)
                     eventRepo.addEvent(reactionEvent)

@@ -1346,38 +1346,17 @@ class FeedSubscriptionManager(
         editor.apply()
     }
 
-    /**
-     * Picks the feed the app opens on before the first posts are shown. Without this the launch
-     * shows For You, then swaps to Follows and jumps to the top once the first load finishes.
-     * Feeds that need more than a filter (a list, a single relay) are still restored later.
-     */
-    fun applySavedFeedTypeBeforeFirstLoad() {
-        if (hasRestoredFeedType) return
-        val savedType = prefs.getString(KEY_LAST_FEED_TYPE, null)
-            ?.let { runCatching { FeedType.valueOf(it) }.getOrNull() }
-            ?.takeIf { it != FeedType.TRENDING && it != FeedType.FOR_YOU }
-            ?: FeedType.FOLLOWS
-        if (savedType == FeedType.FOLLOWS || savedType == FeedType.EXTENDED_FOLLOWS) {
-            hasRestoredFeedType = true
-            _feedType.value = savedType
-        }
-    }
-
     private fun restoreSavedFeedType() {
         if (hasRestoredFeedType) return
         hasRestoredFeedType = true
 
-        // Launches open on Follows unless another feed was saved. Trending and For You are
-        // somewhere to visit, not to land, so a saved Trending or For You opens Follows too.
-        val savedType = prefs.getString(KEY_LAST_FEED_TYPE, null)
-            ?.let { runCatching { FeedType.valueOf(it) }.getOrNull() }
-            ?.takeIf { it != FeedType.TRENDING && it != FeedType.FOR_YOU }
-            ?: FeedType.FOLLOWS
+        val savedName = prefs.getString(KEY_LAST_FEED_TYPE, null) ?: return
+        val savedType = try { FeedType.valueOf(savedName) } catch (_: Exception) { return }
         if (savedType == _feedType.value) return
 
         Log.d("RLC", "[FeedSub] restoring saved feed type: $savedType")
         when (savedType) {
-            FeedType.FOLLOWS, FeedType.EXTENDED_FOLLOWS -> setFeedType(savedType)
+            FeedType.FOLLOWS, FeedType.TRENDING, FeedType.EXTENDED_FOLLOWS -> setFeedType(savedType)
             FeedType.RELAY -> {
                 val relaySetName = prefs.getString(KEY_LAST_RELAY_SET_NAME, null)
                 val relaySetRelays = prefs.getString(KEY_LAST_RELAY_SET_RELAYS, null)

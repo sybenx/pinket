@@ -1,6 +1,5 @@
 package com.wisp.app.ui.screen
 
-import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -67,7 +66,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
-import com.wisp.app.ui.util.bind
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -105,7 +103,6 @@ import com.wisp.app.ui.util.relayMatchesQuery
 import com.wisp.app.ui.util.relaySearchQuery
 import com.wisp.app.ui.component.WispDrawerContent
 import com.wisp.app.ui.component.ZapDialog
-import com.wisp.app.ui.component.rememberPayOptions
 import com.wisp.app.repo.RelayInfoRepository
 import com.wisp.app.relay.ScoredRelay
 import androidx.compose.foundation.layout.height
@@ -131,7 +128,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.wisp.app.ui.theme.WispThemeColors
-import com.wisp.app.ui.theme.cornerRim
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.CurrencyBitcoin
@@ -206,8 +202,6 @@ fun FeedScreen(
     onWalletRefresh: () -> Unit = {},
 ) {
     val feed by viewModel.feed.collectAsState()
-    val wipeNotices by viewModel.wipeNotices.collectAsState()
-    val wipeBusy by viewModel.wipeBusy.collectAsState()
     val feedType by viewModel.feedType.collectAsState()
     val contentFilter by viewModel.feedContentFilter.collectAsState()
     val selectedRelay by viewModel.selectedRelay.collectAsState()
@@ -219,8 +213,7 @@ fun FeedScreen(
     val statusVersion by viewModel.eventRepo.statusVersion.collectAsState()
     val connectedCount by viewModel.relayPool.connectedCount.collectAsState()
     val liveNowStreams by viewModel.liveNowStreams.collectAsState()
-    val feedHolder = viewModel.feedListHolder
-    val listState = feedHolder.listState
+    val listState = rememberLazyListState()
 
     var handledScrollTrigger by rememberSaveable { mutableStateOf(scrollToTopTrigger) }
     LaunchedEffect(scrollToTopTrigger) {
@@ -228,10 +221,8 @@ fun FeedScreen(
             handledScrollTrigger = scrollToTopTrigger
             // Re-tapping Home scrolls to the top; tapping it again once there refreshes.
             if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
-                feedHolder.syncNow()
                 viewModel.refreshFeed()
             } else {
-                feedHolder.syncNow()
                 listState.scrollToItem(0)
             }
         }
@@ -269,24 +260,6 @@ fun FeedScreen(
             listState.scrollToItem(0)
         }
     }
-    // Rows on screen stay where they are while the feed behind them changes.
-    val shownFeed = feedHolder.bind(
-        source = feed,
-        context = listOf(
-            userPubkey, feedType, selectedList?.dTag, selectedRelay, selectedRelaySet?.name,
-            trendingWindow, trendingMode, contentFilter
-        )
-    )
-    com.wisp.app.ui.util.JumpLogger(listState, "feed")
-    com.wisp.app.ui.component.WarmRowsAhead(
-        listState = listState,
-        rows = shownFeed,
-        upcoming = feed,
-        eventRepo = viewModel.eventRepo,
-        autoTranslate = viewModel.interfacePrefs.isAutoTranslate(),
-        keyOf = { it.id },
-        eventOf = { it }
-    )
     val ownLists by viewModel.listRepo.ownLists.collectAsState()
     var showRelayPicker by remember { mutableStateOf(false) }
     var showListPicker by remember { mutableStateOf(false) }
@@ -349,6 +322,14 @@ fun FeedScreen(
 
     val isWalletConnected = viewModel.activeWalletProvider.hasConnection()
 
+    // Set up emoji removal bridge so long-press in reaction popup can remove emojis
+    DisposableEffect(Unit) {
+        com.wisp.app.ui.component.emojiRemoveCallback = { emoji ->
+            viewModel.customEmojiRepo.removeUnicodeEmoji(emoji)
+        }
+        onDispose { com.wisp.app.ui.component.emojiRemoveCallback = null }
+    }
+
     val noteActions = remember(
         viewModel, userPubkey, followList, onReply, onReact, onRepost, onQuote,
         onProfileClick, onQuotedNoteClick, onAddToList, onHashtagClick,
@@ -360,14 +341,13 @@ fun FeedScreen(
             onRepost = onRepost,
             onQuote = onQuote,
             onZap = { event -> zapTargetEvent = event },
-            moneroTips = true,
             onProfileClick = onProfileClick,
             onNoteClick = { eventId -> onQuotedNoteClick?.invoke(eventId) },
             onAddToList = onAddToList,
             onFollowAuthor = { pubkey -> viewModel.toggleFollow(pubkey) },
-            onBlockAuthor = { pubkey -> feedHolder.expectChange(); viewModel.blockUser(pubkey) },
+            onBlockAuthor = { pubkey -> viewModel.blockUser(pubkey) },
             onPin = { eventId -> viewModel.togglePin(eventId) },
-            onDelete = { eventId, kind -> feedHolder.expectChange(); viewModel.deleteEvent(eventId, kind) },
+            onDelete = { eventId, kind -> viewModel.deleteEvent(eventId, kind) },
             isFollowing = { pubkey -> viewModel.contactRepo.isFollowing(pubkey) },
             userPubkey = userPubkey,
             nip05Repo = viewModel.nip05Repo,
@@ -548,7 +528,6 @@ fun FeedScreen(
 
     if (zapTargetEvent != null) {
         val zapRecipient = zapTargetEvent!!.pubkey
-        val zapPayOptions = rememberPayOptions(viewModel.eventRepo, zapRecipient)
         val userHasDmRelays = viewModel.relayPool.hasDmRelays()
         var recipientHasDmRelays by remember(zapRecipient) {
             mutableStateOf(viewModel.relayListRepo.hasDmRelays(zapRecipient))
@@ -569,9 +548,7 @@ fun FeedScreen(
             onGoToWallet = onWallet,
             canPrivateZap = userHasDmRelays && recipientHasDmRelays,
             recipientPubkey = zapTargetEvent?.pubkey,
-            profileLookup = { viewModel.profileRepo.get(it) },
-            // Gallery cards stay Bitcoin-only.
-            payOptions = zapPayOptions.takeUnless { zapTargetEvent?.let(::isGalleryEvent) == true }
+            profileLookup = { viewModel.profileRepo.get(it) }
         )
     }
 
@@ -762,30 +739,15 @@ fun FeedScreen(
                     windowInsets = WindowInsets(0),
                     title = {
                                 Box {
-                                    val lanternTitle = WispThemeColors.lantern
                                     Surface(
                                         onClick = { showFeedTypeDropdown = true },
                                         shape = RoundedCornerShape(20.dp),
-                                        // Always a pill, so it reads as a menu rather than a heading.
                                         color = MaterialTheme.colorScheme.surfaceVariant
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(
-                                                start = if (lanternTitle) 6.dp else 14.dp,
-                                                end = 14.dp,
-                                                top = if (lanternTitle) 3.dp else 6.dp,
-                                                bottom = if (lanternTitle) 3.dp else 6.dp
-                                            ),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            if (lanternTitle) {
-                                                androidx.compose.foundation.Image(
-                                                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_wisp_logo),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(30.dp)
-                                                )
-                                                Spacer(Modifier.width(2.dp))
-                                            }
                                             val feedLabel = when (feedType) {
                                                 FeedType.FOR_YOU -> stringResource(R.string.tab_for_you)
                                                 FeedType.FOLLOWS -> stringResource(R.string.tab_follows)
@@ -1032,24 +994,13 @@ fun FeedScreen(
                         ),
                         label = "fabAlpha"
                     )
-                    if (WispThemeColors.lantern) {
-                        com.wisp.app.ui.theme.LanternEyeButton(
-                            onClick = onCompose,
-                            icon = Icons.Default.Edit,
-                            contentDescription = "New post",
-                            modifier = Modifier.graphicsLayer { alpha = fabAlpha }
-                        )
-                    } else {
-                        FloatingActionButton(
-                            onClick = onCompose,
-                            shape = CircleShape,
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .graphicsLayer { alpha = fabAlpha }
-                                .cornerRim(WispThemeColors.hintColor, MaterialTheme.colorScheme.primary)
-                        ) {
-                            Icon(Icons.Default.Edit, contentDescription = "New post")
-                        }
+                    FloatingActionButton(
+                        onClick = onCompose,
+                        shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.graphicsLayer { alpha = fabAlpha }
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = "New post")
                     }
                 }
             }
@@ -1087,15 +1038,6 @@ fun FeedScreen(
                     onModeChange = { viewModel.setTrendingMode(it) }
                 )
             }
-            // One of your lists lost entries in another app: one at a time, the oldest first.
-            wipeNotices.firstOrNull()?.let { notice ->
-                com.wisp.app.ui.component.WipeNoticeCard(
-                    notice = notice,
-                    busy = wipeBusy == notice.key,
-                    onPutBack = { viewModel.putBackMissing(notice) },
-                    onLeave = { viewModel.leaveMissing(notice) }
-                )
-            }
             Box(
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -1111,10 +1053,7 @@ fun FeedScreen(
                         onFollowAll = { viewModel.followAll(it) },
                         onRetry = { viewModel.setTrendingMode(TrendingMode.USERS) }
                     )
-                } else if (feed.isNotEmpty() && shownFeed.isEmpty()) {
-                    // The first posts of a load are gathered and shown together.
-                    FeedSkeleton()
-                } else if (feed.isEmpty() && shownFeed.isEmpty()) {
+                } else if (feed.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
@@ -1148,7 +1087,10 @@ fun FeedScreen(
                                 )
                             }
                             feedType == FeedType.LIST && selectedList != null && selectedList!!.members.isEmpty() -> {
-                                com.wisp.app.ui.theme.UnlitLantern("This list is empty")
+                                Text(
+                                    "This list is empty",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                             feedType == FeedType.RELAY -> {
                                 RelayFeedEmptyState(
@@ -1169,43 +1111,29 @@ fun FeedScreen(
                             }
                             contentFilter != FeedContentFilter.ALL -> {
                                 // Content filter active but no matching posts
-                                com.wisp.app.ui.theme.UnlitLantern(
+                                Text(
                                     when (contentFilter) {
                                         FeedContentFilter.GALLERY_ONLY -> "No gallery posts in your feed yet"
                                         FeedContentFilter.POLLS_ONLY -> "No polls in your feed yet"
                                         FeedContentFilter.TEXT_ONLY -> "No notes in your feed yet"
                                         else -> "No posts yet"
-                                    }
+                                    },
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             else -> {
-                                com.wisp.app.ui.theme.UnlitLantern("No posts yet")
+                                Text(
+                                    "No posts yet",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
                 } else {
-                    val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
-                    val lanternRefresh = WispThemeColors.lantern
                     PullToRefreshBox(
                         isRefreshing = isRefreshing,
-                        onRefresh = { feedHolder.syncNow(); viewModel.refreshFeed() },
-                        modifier = Modifier.fillMaxSize(),
-                        state = pullState,
-                        indicator = {
-                            if (lanternRefresh) {
-                                com.wisp.app.ui.theme.LanternRefreshIndicator(
-                                    fraction = { pullState.distanceFraction },
-                                    isRefreshing = isRefreshing,
-                                    modifier = Modifier.align(Alignment.TopCenter)
-                                )
-                            } else {
-                                androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
-                                    state = pullState,
-                                    isRefreshing = isRefreshing,
-                                    modifier = Modifier.align(Alignment.TopCenter)
-                                )
-                            }
-                        }
+                        onRefresh = { viewModel.refreshFeed() },
+                        modifier = Modifier.fillMaxSize()
                     ) {
                         LazyColumn(
                             state = listState,
@@ -1220,7 +1148,7 @@ fun FeedScreen(
                                     )
                                 }
                             }
-                            items(items = shownFeed, key = { it.id }, contentType = { if (it.kind == 30023) "article" else "post" }) { event ->
+                            items(items = feed, key = { it.id }, contentType = { if (it.kind == 30023) "article" else "post" }) { event ->
                                 val itemOnReply = { onReply(event) }
                                 val itemOnProfileClick = { onProfileClick(event.pubkey) }
                                 val itemOnNoteClick = { onNoteClick(event) }
@@ -1250,7 +1178,7 @@ fun FeedScreen(
                                     onZap = itemOnZap,
                                     onAddToList = itemOnAddToList,
                                     onPin = { viewModel.togglePin(event.id) },
-                                    onDelete = { feedHolder.expectChange(); viewModel.deleteEvent(event.id, event.kind) },
+                                    onDelete = { viewModel.deleteEvent(event.id, event.kind) },
                                     onRelayClick = { url ->
                                         viewModel.setSelectedRelay(url)
                                         viewModel.setFeedType(FeedType.RELAY)
@@ -1279,11 +1207,11 @@ fun FeedScreen(
 
                         // Keys exclude headers/loaders and stay correct when the displayed feed changes.
                         LaunchedEffect(
-                            listState, viewModel, shownFeed, feedType, contentFilter,
+                            listState, viewModel, feed, feedType, contentFilter,
                             selectedList, selectedRelay, selectedRelaySet,
                             trendingWindow, trendingMode
                         ) {
-                            val eventIds = shownFeed.mapTo(HashSet()) { it.id }
+                            val eventIds = feed.mapTo(HashSet()) { it.id }
                             snapshotFlow {
                                 val layout = listState.layoutInfo
                                 layout.visibleItemsInfo.mapNotNull { item ->
@@ -1301,14 +1229,11 @@ fun FeedScreen(
                         }
 
                         NewNotesButton(
-                            // New posts waiting under the live row at the very top count too.
-                            visible = (newNoteCount > 0 && !newNotesButtonHidden) || feedHolder.heldAbove > 0,
-                            count = maxOf(newNoteCount, feedHolder.heldAbove),
-                            showAtTop = feedHolder.heldAbove > 0,
+                            visible = newNoteCount > 0 && !newNotesButtonHidden,
+                            count = newNoteCount,
                             listState = listState,
                             onClick = {
                                 scope.launch {
-                                    feedHolder.syncNow()
                                     listState.scrollToItem(0)
                                     viewModel.resetNewNoteCount()
                                 }
@@ -1457,13 +1382,12 @@ private fun FeedItem(
         if (event.kind == 6969) viewModel.eventRepo.getUserZapPollVote(event.id) else null
     }
     val onFollowAuthorCb = { viewModel.toggleFollow(event.pubkey) }
-    val onBlockAuthorCb = { viewModel.feedListHolder.expectChange(); viewModel.blockUser(event.pubkey) }
+    val onBlockAuthorCb = { viewModel.blockUser(event.pubkey) }
     val onMuteThreadCb = {
         val rootId = Nip10.getRootId(event) ?: Nip10.getReplyTarget(event) ?: event.id
-        viewModel.feedListHolder.expectChange()
         viewModel.muteThread(rootId)
     }
-    val onTranslateCb = { viewModel.translateEvent(event) }
+    val onTranslateCb = { viewModel.translateEvent(event.id, event.content) }
     if (isGalleryEvent(event)) {
         GalleryCard(
             event = event,
@@ -1515,7 +1439,6 @@ private fun FeedItem(
         PostCard(
             event = event,
             profile = profileData,
-            collapseFlagged = true,
             onReply = onReply,
             onProfileClick = onProfileClick,
             onNavigateToProfile = onNavigateToProfile,
@@ -1527,7 +1450,6 @@ private fun FeedItem(
             hasUserReposted = hasUserReposted,
             repostCount = repostCount,
             onZap = onZap,
-            moneroTips = true,
             hasUserZapped = hasUserZapped,
             likeCount = likeCount,
             replyCount = replyCount,
@@ -2393,8 +2315,7 @@ private fun NewNotesButton(
     listState: androidx.compose.foundation.lazy.LazyListState,
     onClick: () -> Unit,
     onHide: (permanent: Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    showAtTop: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     var showMenu by remember { mutableStateOf(false) }
     // Read scroll state inside this scope so start/stop recomposes only the button,
@@ -2410,22 +2331,18 @@ private fun NewNotesButton(
     )
 
     androidx.compose.animation.AnimatedVisibility(
-        visible = visible && (!atTop || showAtTop),
+        visible = visible && !atTop,
         enter = slideInVertically { -it },
         exit = slideOutVertically { -it },
         modifier = modifier.graphicsLayer { alpha = buttonAlpha }
     ) {
         Box {
-            // Accent fill and an up arrow in every look: this is the main "new posts" signal,
-            // and a gray pill with a small light was too easy to miss.
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shadowElevation = 4.dp,
-                modifier = Modifier
-                    .cornerRim(WispThemeColors.hintColor, MaterialTheme.colorScheme.primary)
-                    .combinedClickable(
+                modifier = Modifier.combinedClickable(
                     onClick = onClick,
                     onLongClick = { showMenu = true }
                 )

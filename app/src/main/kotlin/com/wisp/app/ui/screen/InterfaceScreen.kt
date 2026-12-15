@@ -265,38 +265,6 @@ fun InterfaceScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            // Look: its own heading, next to Themes, so people looking for colours find it
-            Text(
-                text = stringResource(R.string.settings_look),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_old_look), style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        stringResource(R.string.settings_old_look_description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = com.wisp.app.ui.theme.PinketLook.old,
-                    onCheckedChange = {
-                        interfacePrefs.setOldLook(it)
-                        com.wisp.app.ui.theme.PinketLook.old = it
-                    },
-                    colors = wispSwitchColors()
-                )
-            }
-
-            Spacer(Modifier.height(24.dp))
-
             // Popular Themes section
             var themesExpanded by remember { mutableStateOf(false) }
 
@@ -339,7 +307,6 @@ fun InterfaceScreen(
                             theme = theme,
                             isSelected = selectedTheme == theme.name,
                             isDark = true,
-                            primaryOverride = if (theme.name == "custom") currentColor else null,
                             onClick = {
                                 selectedTheme = theme.name
                                 isCustomTheme = theme.name == "custom"
@@ -708,7 +675,6 @@ fun InterfaceScreen(
                     colors = wispSwitchColors()
                 )
             }
-            TranslationSettings(application)
 
             Spacer(Modifier.height(24.dp))
 
@@ -1258,11 +1224,9 @@ private fun ThemeCard(
     theme: ThemePreset,
     isSelected: Boolean,
     isDark: Boolean,
-    primaryOverride: Color? = null,
     onClick: () -> Unit
 ) {
     val colors = if (isDark) theme.dark else theme.light
-    val primarySwatch = primaryOverride ?: colors.primary
 
     Card(
         modifier = Modifier
@@ -1294,7 +1258,7 @@ private fun ThemeCard(
                 Box(
                     modifier = Modifier
                         .size(24.dp)
-                        .background(primarySwatch, RoundedCornerShape(4.dp))
+                        .background(colors.primary, RoundedCornerShape(4.dp))
                 )
                 Box(
                     modifier = Modifier

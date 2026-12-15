@@ -394,7 +394,7 @@
     <string name="onboarding_quick_follow">クイックフォロー</string>
     <string name="onboarding_long_press_hint">プロフィール写真をロングプレスするとフォロー/フォロー解除できます</string>
     <string name="onboarding_try_it">試してみよう— 上記の画像をロングプレス</string>
-    <string name="onboarding_lightning_wallet_info">Pinketは組み込みLightningウォレットまたはNostr Wallet Connectでサップをサポートします。ウォレット画面からいつでも設定できます。</string>
+    <string name="onboarding_lightning_wallet_info">ビットコインでチップ（サップ）を送るには、ウォレット画面でウォレットを接続してください。いつでも設定できます。</string>
     <string name="onboarding_setting_things_up">設定中</string>
     <string name="onboarding_youre_all_set">準備完了！</string>
     <string name="onboarding_mapping_graph">ソーシャルグラフをマッピング中…</string>
@@ -553,10 +553,9 @@
     <string name="profile_tab_followers">フォロワー</string>
     <string name="profile_tab_relays">リレー</string>
     <string name="profile_sort_recent">最近</string>
-    <string name="profile_sort_likes">いいね</string>
-    <string name="profile_sort_reposts">リポスト</string>
-    <string name="profile_sort_zaps">サップ</string>
-    <string name="profile_sort_replies">返信</string>
+    <string name="profile_sort_top">人気</string>
+    <string name="profile_top_unavailable">人気の投稿を読み込めませんでした。後でもう一度お試しください。</string>
+    <string name="profile_followers_unavailable">フォロワーを読み込めませんでした。後でもう一度お試しください。</string>
     <string name="profile_edit">プロフィール編集</string>
     <string name="profile_follows_you">フォローされています</string>
     <string name="profile_copy_json">プロフィールJSONをコピー</string>
@@ -576,8 +575,6 @@
     <string name="profile_json_copied">プロフィールJSONがコピーされました</string>
     <string name="profile_send_message">メッセージを送る</string>
     <string name="profile_search_notes">ノートを検索</string>
-    <string name="profile_crawling_still">まだクローリング中またはアカウントが新しすぎます</string>
-    <string name="profile_crawling_no_results">まだランキング結果がありません。後でもう一度確認してください。</string>
 
     <!-- Wallet -->
     <string name="wallet_nwc_connection_string">NWC接続文字列</string>

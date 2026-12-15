@@ -57,8 +57,9 @@
     <string name="nostr_sheet_creating">Creating…</string>
 
     <!-- Google Sign-In / Drive Backup -->
-    <!-- Replace this empty string with your OAuth 2.0 Web Client ID from Google Cloud Console. -->
-    <string name="google_web_client_id" translatable="false">410412439051-mhcgeuvc2sjp75v8snucstfr5smrg03g.apps.googleusercontent.com</string>
+    <!-- Web client ID of a Google Cloud project that has this app registered. Empty: "Continue with Google" is not
+         offered. The ID here before was the Wisp developer's, which Google accepts only from Wisp's own builds. -->
+    <string name="google_web_client_id" translatable="false"></string>
     <string name="google_auth_starting">Starting…</string>
     <string name="google_auth_signing_in">Signing in with Google…</string>
     <string name="google_auth_checking_drive">Checking your Google Drive backup…</string>
@@ -193,11 +194,6 @@
     <string name="placeholder_banner_url">Banner URL</string>
     <string name="placeholder_nip05">NIP-05 (e.g. user@domain.com)</string>
     <string name="placeholder_lightning_address">Lightning Address</string>
-    <string name="placeholder_monero_address">Monero Address</string>
-    <string name="profile_monero_address_hint">Anyone can see this. Use a receive address you made only for your profile.</string>
-    <string name="profile_monero_address_invalid">That is not a Monero address.</string>
-    <string name="profile_monero_not_saved">Your Monero address was not saved. Try again.</string>
-    <string name="profile_not_saved">Your profile could not be loaded, so it was not saved. Try again.</string>
     <string name="placeholder_relay_url">wss://</string>
     <string name="placeholder_search_users_notes">Search users and notes</string>
     <string name="placeholder_search_relay">Search relay</string>
@@ -401,9 +397,6 @@
     <string name="emoji_dialog_add">Add</string>
     <string name="emoji_dialog_cancel">Cancel</string>
     <string name="emoji_done_format">Done (%d)</string>
-    <string name="emoji_search">Search emoji</string>
-    <string name="emoji_search_clear">Clear</string>
-    <string name="emoji_search_none">No emoji by that name</string>
 
     <!-- Blossom/Media Servers Screen -->
     <string name="blossom_title">Media Servers</string>
@@ -489,7 +482,7 @@
     <string name="onboarding_quick_follow">Quick follow</string>
     <string name="onboarding_long_press_hint">Long-press any profile picture to follow or unfollow</string>
     <string name="onboarding_try_it">Try it — long-press the picture above</string>
-    <string name="onboarding_lightning_wallet_info">Pinket supports zaps with an embedded Lightning wallet or Nostr Wallet Connect. You can set this up anytime from the Wallet screen.</string>
+    <string name="onboarding_lightning_wallet_info">To tip people in bitcoin (zaps), connect your wallet on the Wallet screen. You can do this anytime.</string>
     <string name="onboarding_setting_things_up">Setting things up</string>
     <string name="onboarding_youre_all_set">You\'re all set!</string>
     <string name="onboarding_mapping_graph">Mapping your social graph…</string>
@@ -517,20 +510,6 @@
     <string name="zap_private_requires_dm_relays">Private zap requires DM relays on both sides</string>
     <string name="zap_x_sats">Zap %d sats</string>
     <string name="zap_failed">Zap Failed</string>
-
-    <!-- Monero tips: Pinket only opens the phone's Monero wallet -->
-    <string name="pay_method_bitcoin">Bitcoin</string>
-    <string name="pay_method_monero">Monero</string>
-    <string name="cd_monero">Monero</string>
-    <string name="monero_open_wallet">Open wallet</string>
-    <string name="monero_custom_amount">Custom amount</string>
-    <string name="monero_amount_label">Amount (XMR)</string>
-    <string name="monero_amount_xmr">%1$s XMR</string>
-    <string name="monero_amount_fiat_hint">%1$s XMR, about %2$s</string>
-    <string name="monero_copy_address">Copy address</string>
-    <string name="monero_copy_amount">Copy amount</string>
-    <string name="monero_send_title">Send %1$s XMR to %2$s</string>
-    <string name="monero_no_wallet_hint">Scan from another device, or paste into any Monero wallet.</string>
     <string name="lightning_invoice_pay_now">Pay Now</string>
     <string name="lightning_invoice_expired">Expired</string>
     <string name="lightning_invoice_any_amount">Any amount</string>
@@ -555,9 +534,6 @@
     <string name="settings_large_text">Large text</string>
     <string name="settings_increase_text_size">Increase text size across the app</string>
     <string name="settings_language">Language</string>
-    <string name="settings_look">Look</string>
-    <string name="settings_old_look">Classic look</string>
-    <string name="settings_old_look_description">System font and plain gray text, without the lantern glow</string>
     <string name="settings_popular_themes">Themes</string>
     <string name="settings_choose_color_scheme">Choose a color scheme</string>
     <string name="settings_accent_color">Accent Color</string>
@@ -624,10 +600,6 @@
     <string name="tab_filters">Filters</string>
     <string name="safety_spam_filter_title">Spam replies</string>
     <string name="safety_spam_filter_description">Uses an on-device model to hide likely-bot replies in threads and notifications from people you don\'t follow. Model runs locally, no data leaves your device.</string>
-    <string name="safety_mute_signal_title">Replies your follows mute or report</string>
-    <string name="safety_mute_signal_description">Hide replies from people 3 or more of your follows have muted or reported as spam.</string>
-    <string name="safety_follow_signal_title">People your follows follow</string>
-    <string name="safety_follow_signal_description">Don\'t run the spam check on people 3 or more of your follows follow.</string>
     <string name="safety_wot_title">Web of Trust</string>
     <string name="safety_wot_description">Only show content from accounts within your social graph. Requires a computed social graph.</string>
     <string name="safety_wot_ready">Social graph ready (%d qualified accounts)</string>
@@ -639,22 +611,10 @@
     <string name="safety_wot_recompute">Recompute</string>
     <string name="safety_wot_inactive">Filter is inactive until graph is computed</string>
     <string name="thread_no_replies">No replies yet</string>
-    <string name="thread_hidden_spam">%d hidden replies</string>
+    <string name="thread_hidden_spam">%d hidden replies from likely spam accounts</string>
     <string name="thread_tap_to_show">Show</string>
     <string name="thread_tap_to_hide">Hide</string>
     <string name="thread_not_spam">Not spam</string>
-    <string name="btn_spam">Spam</string>
-    <string name="spam_marked_toast">Marked as spam</string>
-    <string name="spam_collapsed">Hidden as spam</string>
-    <string name="spam_collapsed_from">Hidden as spam: %1$s</string>
-    <string name="spam_collapsed_show">Show</string>
-    <string name="safety_spam_votes_title">Your spam votes</string>
-    <string name="safety_spam_votes_posts_like">Posts like \"%1$s\"</string>
-    <string name="safety_spam_votes_links_to">Links to %1$s</string>
-    <string name="safety_spam_votes_unnamed">Someone without a name</string>
-    <string name="safety_spam_votes_undo">Undo</string>
-    <string name="safety_spam_votes_show_all">Show all %1$d</string>
-    <string name="safety_spam_votes_show_fewer">Show fewer</string>
     <plurals name="thread_continue">
         <item quantity="one">Show %1$d more reply</item>
         <item quantity="other">Show %1$d more replies</item>
@@ -673,20 +633,7 @@
     <!-- Translation (UI for post content translation) -->
     <string name="settings_translation">Translation</string>
     <string name="settings_auto_translate">Auto-translate notes</string>
-    <string name="settings_auto_translate_description">Notes in a language you\'ve downloaded translate by themselves. Other languages show a one-tap hint that downloads it.</string>
-    <string name="settings_languages_you_read">Languages you read</string>
-    <string name="settings_languages_you_read_description">Your phone\'s languages, plus any you add. Notes in these are never translated.</string>
-    <string name="settings_languages_from_phone">From your phone: %s</string>
-    <string name="settings_add_language">Add a language</string>
-    <string name="settings_remove_language">Remove %s</string>
-    <string name="settings_translate_server">Your own LibreTranslate</string>
-    <string name="settings_translate_server_description">Optional. Tried first; this phone translates when it doesn\'t answer.</string>
-    <string name="settings_translate_server_url">Address (https)</string>
-    <string name="settings_translate_server_key">API key (optional)</string>
-    <string name="translate_server_working">Working</string>
-    <string name="translate_server_not_working">Not working: %s</string>
-    <string name="translate_server_resting">Not working: %s. This phone translates for now; trying again in 10 minutes.</string>
-    <string name="translate_server_https_only">Use an https address.</string>
+    <string name="settings_auto_translate_description">Automatically translate notes that aren\'t in your device language.</string>
     <string name="translate_sensitive_content">Sensitive content</string>
     <string name="translate_tap_to_reveal">Tap to reveal</string>
     <string name="translate_show_more">Show more</string>
@@ -699,11 +646,6 @@
     <string name="translate_downloading_model">Downloading language model…</string>
     <string name="translate_translating">Translating…</string>
     <string name="translate_translated_from">Translated from %s</string>
-    <string name="translate_from_language">Translate from %s</string>
-    <string name="translate_from_pick">Translate from…</string>
-    <string name="translate_other_language">Other…</string>
-    <string name="translate_line_show_original">Show original</string>
-    <string name="translate_line_show_translation">Show translation</string>
 
     <!-- Errors / Alerts -->
     <string name="error_social_graph_required">Social graph required</string>
@@ -785,10 +727,9 @@
     <string name="profile_tab_groups">Chat Rooms</string>
     <string name="profile_tab_relays">Relays</string>
     <string name="profile_sort_recent">Recent</string>
-    <string name="profile_sort_likes">Likes</string>
-    <string name="profile_sort_reposts">Reposts</string>
-    <string name="profile_sort_zaps">Zaps</string>
-    <string name="profile_sort_replies">Replies</string>
+    <string name="profile_sort_top">Top</string>
+    <string name="profile_top_unavailable">Couldn\'t load top posts. Try again later.</string>
+    <string name="profile_followers_unavailable">Couldn\'t load followers. Try again later.</string>
     <string name="profile_edit">Edit Profile</string>
     <string name="profile_follows_you">Follows you</string>
     <string name="profile_copy_json">Copy Profile JSON</string>
@@ -811,8 +752,6 @@
     <string name="profile_json_copied">Profile JSON copied</string>
     <string name="profile_send_message">Send message</string>
     <string name="profile_search_notes">Search notes</string>
-    <string name="profile_crawling_still">Still crawling or account too new</string>
-    <string name="profile_crawling_no_results">No ranked results yet. Check back later.</string>
 
     <!-- Drafts & Scheduled -->
     <string name="drafts_scheduled_title">Drafts &amp; Scheduled</string>
@@ -838,10 +777,10 @@
     <string name="error_post_empty">Post cannot be empty</string>
     <string name="error_not_logged_in">Not logged in</string>
     <string name="error_schedule_date_required">Pick a date and time to schedule</string>
+    <string name="error_not_scheduled">Your post wasn\'t scheduled. Try again.</string>
     <string name="error_schedule_future">Scheduled time must be in the future</string>
     <string name="error_publish_failed">Failed to publish: %s</string>
     <string name="error_poll_options">Poll needs at least 2 options</string>
-    <string name="error_scheduler_relay">Could not connect to scheduler relay</string>
     <string name="error_no_relays_connected">No relays connected — note was not published</string>
 
     <!-- Logout Warning -->
@@ -1027,32 +966,10 @@
     <string name="list_will_save">Will save when you are back online.</string>
     <string name="list_name_taken">You already have a list with that name.</string>
     <string name="list_read_only">Made in another app. Change it there.</string>
+    <string name="profile_not_saved">Your profile wasn\'t saved. Try again in a moment.</string>
     <string name="profile_not_found">Couldn\'t find your current profile. Try again in a moment.</string>
     <string name="list_hide">Hide</string>
     <string name="list_no_changes">No changes to save.</string>
     <string name="list_reloaded">Your newest saved list was loaded here. Check it, then save again.</string>
     <string name="list_hide_confirm">Hide \"%1$s\" here? Other apps still show it. Making a list with the same name brings it back.</string>
-    <!-- A list lost entries in another app (wipe guard card on the feed) -->
-    <plurals name="wipe_missing_bookmarks">
-        <item quantity="one">%1$d bookmark went missing on %2$s.</item>
-        <item quantity="other">%1$d bookmarks went missing on %2$s.</item>
-    </plurals>
-    <plurals name="wipe_missing_mutes">
-        <item quantity="one">%1$d mute went missing on %2$s.</item>
-        <item quantity="other">%1$d mutes went missing on %2$s.</item>
-    </plurals>
-    <plurals name="wipe_missing_follows">
-        <item quantity="one">%1$d person you follow went missing on %2$s.</item>
-        <item quantity="other">%1$d people you follow went missing on %2$s.</item>
-    </plurals>
-    <plurals name="wipe_missing_pins">
-        <item quantity="one">%1$d pinned post went missing on %2$s.</item>
-        <item quantity="other">%1$d pinned posts went missing on %2$s.</item>
-    </plurals>
-    <plurals name="wipe_missing_set">
-        <item quantity="one">%1$d entry went missing from %2$s on %3$s.</item>
-        <item quantity="other">%1$d entries went missing from %2$s on %3$s.</item>
-    </plurals>
-    <string name="wipe_put_back">Put back</string>
-    <string name="wipe_leave_it">Leave it</string>
 </resources>

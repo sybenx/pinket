@@ -394,7 +394,7 @@
     <string name="onboarding_quick_follow">Segui rapidamente</string>
     <string name="onboarding_long_press_hint">Tieni premuta qualsiasi foto profilo per seguire o smettere di seguire</string>
     <string name="onboarding_try_it">Prova — tieni premuta l\'immagine sopra</string>
-    <string name="onboarding_lightning_wallet_info">Pinket supporta zap con portafoglio Lightning integrato o Nostr Wallet Connect. Puoi configurarlo in qualsiasi momento dalla schermata Portafoglio.</string>
+    <string name="onboarding_lightning_wallet_info">Per dare mance in bitcoin (zap), collega il tuo portafoglio dalla schermata Portafoglio. Puoi farlo in qualsiasi momento.</string>
     <string name="onboarding_setting_things_up">Configurazione in corso</string>
     <string name="onboarding_youre_all_set">Tutto pronto!</string>
     <string name="onboarding_mapping_graph">Mappatura del tuo grafo sociale…</string>
@@ -553,10 +553,9 @@
     <string name="profile_tab_followers">Follower</string>
     <string name="profile_tab_relays">Relay</string>
     <string name="profile_sort_recent">Recenti</string>
-    <string name="profile_sort_likes">Mi piace</string>
-    <string name="profile_sort_reposts">Condivisioni</string>
-    <string name="profile_sort_zaps">Zaps</string>
-    <string name="profile_sort_replies">Risposte</string>
+    <string name="profile_sort_top">Popolari</string>
+    <string name="profile_top_unavailable">Impossibile caricare i post popolari. Riprova più tardi.</string>
+    <string name="profile_followers_unavailable">Impossibile caricare i follower. Riprova più tardi.</string>
     <string name="profile_edit">Modifica Profilo</string>
     <string name="profile_follows_you">Ti segue</string>
     <string name="profile_copy_json">Copia Profilo JSON</string>
@@ -576,8 +575,6 @@
     <string name="profile_json_copied">Profilo JSON copiato</string>
     <string name="profile_send_message">Invia messaggio</string>
     <string name="profile_search_notes">Cerca note</string>
-    <string name="profile_crawling_still">Ancora in crawling o account troppo nuovo</string>
-    <string name="profile_crawling_no_results">Nessun risultato classificato ancora. Riprova più tardi.</string>
 
     <!-- Wallet -->
     <string name="wallet_nwc_connection_string">Stringa di Connessione NWC</string>

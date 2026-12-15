@@ -50,8 +50,6 @@ import com.wisp.app.ui.component.NotifBlipSound
 import com.wisp.app.ui.component.BottomTab
 import com.wisp.app.ui.component.WispBottomBar
 import com.wisp.app.ui.component.ZapDialog
-import com.wisp.app.ui.component.isGalleryEvent
-import com.wisp.app.ui.component.rememberPayOptions
 import com.wisp.app.ui.component.pendingEmojiReactCallback
 import com.wisp.app.ui.component.AuthApprovalDialog
 import com.wisp.app.ui.screen.BlossomServersScreen
@@ -89,7 +87,6 @@ import com.wisp.app.ui.screen.InterfaceScreen
 import com.wisp.app.ui.screen.PowSettingsScreen
 import com.wisp.app.ui.screen.OnboardingScreen
 import com.wisp.app.ui.component.AddNoteToListDialog
-import com.wisp.app.ui.component.CrashReportDialog
 import androidx.media3.exoplayer.ExoPlayer
 import com.wisp.app.ui.component.FloatingAudioPlayer
 import com.wisp.app.ui.component.FloatingVideoPlayer
@@ -196,21 +193,13 @@ fun WispNavHost(
     onDeepLinkConsumed: () -> Unit = {},
     isDarkTheme: Boolean = true,
     onToggleTheme: () -> Unit = {},
-    accentColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFFFF8A3D),
+    accentColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFFFF9800),
     isLargeText: Boolean = false,
     onInterfaceChanged: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val authViewModel: AuthViewModel = viewModel()
     val feedViewModel: FeedViewModel = viewModel()
-    // Long-press on an emoji in the reaction popup takes it off the quick list. Set here so
-    // it works on every screen that shows posts, not only the feed.
-    DisposableEffect(feedViewModel) {
-        com.wisp.app.ui.component.emojiRemoveCallback = { emoji ->
-            feedViewModel.customEmojiRepo.removeUnicodeEmoji(emoji)
-        }
-        onDispose { com.wisp.app.ui.component.emojiRemoveCallback = null }
-    }
     val composeViewModel: ComposeViewModel = viewModel()
     val relayViewModel: RelayViewModel = viewModel()
     val profileViewModel: ProfileViewModel = viewModel()
@@ -581,26 +570,6 @@ fun WispNavHost(
         feedViewModel.refreshDmsAndNotifications()
     }
 
-    // Crash report dialog — check on launch if a crash log exists
-    var showCrashDialog by remember { mutableStateOf(CrashHandler.hasCrashLog(context)) }
-    if (showCrashDialog) {
-        val crashLog = remember { CrashHandler.getCrashLog(context) }
-        CrashReportDialog(
-            crashLog = crashLog,
-            onSend = {
-                showCrashDialog = false
-                CrashHandler.clearCrashLog(context)
-                kotlinx.coroutines.MainScope().launch(kotlinx.coroutines.Dispatchers.Default) {
-                    CrashHandler.sendCrashDm(authViewModel.keyRepo, feedViewModel.relayPool, crashLog)
-                }
-            },
-            onDismiss = {
-                showCrashDialog = false
-                CrashHandler.clearCrashLog(context)
-            }
-        )
-    }
-
     // Add Note to List dialog — shared across all screens
     if (addToListEventId != null) {
         val ownSets by feedViewModel.bookmarkSetRepo.ownSets.collectAsState()
@@ -610,8 +579,6 @@ fun WispNavHost(
             bookmarkSets = ownSets,
             isBookmarked = addToListEventId!! in bookmarkedIds,
             onToggleBookmark = { eventId ->
-                // The reader's own change: the Bookmarks screen shows it at once instead of holding the row.
-                feedViewModel.bookmarksListHolder.expectChange()
                 feedViewModel.setBookmarked(eventId, wanted = eventId !in bookmarkedIds)
             },
             onAddToSet = { dTag, eventId -> feedViewModel.addNoteToBookmarkSet(dTag, eventId) },
@@ -708,30 +675,8 @@ fun WispNavHost(
     var pipFullScreenPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
     var pipFullScreenAspectRatio by remember { mutableStateOf(16f / 9f) }
 
-    val spamToastContext = androidx.compose.ui.platform.LocalContext.current
-    val spamActions = remember(feedViewModel) {
-        com.wisp.app.ui.util.SpamActions(
-            version = feedViewModel.spamVotes.version,
-            canVote = { pubkey ->
-                pubkey != feedViewModel.getUserPubkey() && !feedViewModel.contactRepo.isFollowing(pubkey)
-            },
-            authorVote = { pubkey -> feedViewModel.spamVotes.snapshot.authorVote(pubkey) },
-            isFlagged = { event -> feedViewModel.isFlaggedPost(event) },
-            markSpam = { event ->
-                feedViewModel.markSpam(event)
-                android.widget.Toast.makeText(
-                    spamToastContext, R.string.spam_marked_toast, android.widget.Toast.LENGTH_SHORT
-                ).show()
-            },
-            markNotSpam = { event -> feedViewModel.markNotSpam(event) }
-        )
-    }
     Box(modifier = Modifier.padding(innerPadding)) {
-    CompositionLocalProvider(
-        LocalCanSign provides (signingMode != SigningMode.READ_ONLY),
-        com.wisp.app.repo.LocalTranslationRepository provides feedViewModel.translationRepo,
-        com.wisp.app.ui.util.LocalSpamActions provides spamActions
-    ) {
+    CompositionLocalProvider(LocalCanSign provides (signingMode != SigningMode.READ_ONLY)) {
     NavHost(
         navController = navController,
         startDestination = startDestination
@@ -1137,7 +1082,7 @@ fun WispNavHost(
         composable(Routes.DRAFTS) {
             LaunchedEffect(Unit) {
                 draftsViewModel.loadDrafts(feedViewModel.relayPool, activeSigner, feedViewModel.deletedEventsRepo)
-                draftsViewModel.loadScheduledPosts(feedViewModel.relayPool, activeSigner)
+                draftsViewModel.loadScheduledPosts(feedViewModel.getUserPubkey())
             }
             val profileVersion by feedViewModel.eventRepo.profileVersion.collectAsState()
             val userPubkey = feedViewModel.getUserPubkey()
@@ -1181,7 +1126,7 @@ fun WispNavHost(
                     draftsViewModel.deleteDraft(dTag, feedViewModel.relayPool, activeSigner, feedViewModel.deletedEventsRepo)
                 },
                 onDeleteScheduled = { eventId ->
-                    draftsViewModel.deleteScheduledPost(eventId, feedViewModel.relayPool, activeSigner)
+                    draftsViewModel.deleteScheduledPost(eventId)
                 },
                 userProfile = userProfile
             )
@@ -1235,10 +1180,7 @@ fun WispNavHost(
             val userProfileViewModel: UserProfileViewModel = viewModel()
             userProfileViewModel.listWriter = feedViewModel.listWriter
             userProfileViewModel.onFollowNeedsConfirm = { pk -> feedViewModel.askFirstFollow(pk) }
-            // Started before the first frame, not after it: what is already in memory (name, bio,
-            // who follows them) is then part of that frame, so the header does not grow under
-            // the posts a moment later.
-            remember(pubkey) {
+            LaunchedEffect(pubkey) {
                 userProfileViewModel.loadProfile(
                     pubkey = pubkey,
                     eventRepo = feedViewModel.eventRepo,
@@ -1419,10 +1361,7 @@ fun WispNavHost(
                     onGoToWallet = { navController.navigate(Routes.WALLET) },
                     canPrivateZap = feedViewModel.hasLocalKeypair && userHasDmRelays && recipientHasDmRelays,
                     recipientPubkey = searchZapTarget?.pubkey,
-                    profileLookup = { feedViewModel.profileRepo.get(it) },
-                    // Gallery cards stay Bitcoin-only.
-                    payOptions = rememberPayOptions(feedViewModel.eventRepo, zapRecipient)
-                        .takeUnless { searchZapTarget?.let(::isGalleryEvent) == true }
+                    profileLookup = { feedViewModel.profileRepo.get(it) }
                 )
             }
             SearchScreen(
@@ -1796,8 +1735,7 @@ fun WispNavHost(
                     canPrivateZap = feedViewModel.hasLocalKeypair && feedViewModel.relayPool.hasDmRelays() && recipientHasDmRelays,
                     initialSatsHint = groupRoomZapInitialSats,
                     recipientPubkey = groupRoomZapTarget?.pubkey,
-                    profileLookup = { feedViewModel.profileRepo.get(it) },
-                    payOptions = rememberPayOptions(feedViewModel.eventRepo, zapRecipient)
+                    profileLookup = { feedViewModel.profileRepo.get(it) }
                 )
             }
             val groupRoomMediaLauncher = rememberLauncherForActivityResult(
@@ -2032,9 +1970,7 @@ fun WispNavHost(
                     spamClassifier = feedViewModel.nspamClassifier,
                     spamAuthorCache = feedViewModel.spamAuthorCache,
                     safetyPrefs = feedViewModel.safetyPrefs,
-                    contactRepo = feedViewModel.contactRepo,
-                    extendedNetworkRepo = feedViewModel.extendedNetworkRepo,
-                    spamVotes = feedViewModel.spamVotes
+                    contactRepo = feedViewModel.contactRepo
                 )
             }
             androidx.compose.runtime.DisposableEffect(Unit) {
@@ -2077,10 +2013,7 @@ fun WispNavHost(
                     canPrivateZap = feedViewModel.hasLocalKeypair && threadUserHasDmRelays && threadRecipientHasDmRelays,
                     forcePrivate = threadZapTarget?.id?.let { feedViewModel.eventRepo.isPrivate(it) } == true,
                     recipientPubkey = threadZapTarget?.pubkey,
-                    profileLookup = { feedViewModel.profileRepo.get(it) },
-                    // Gallery cards stay Bitcoin-only.
-                    payOptions = rememberPayOptions(feedViewModel.eventRepo, threadZapRecipient)
-                        .takeUnless { threadZapTarget?.let(::isGalleryEvent) == true }
+                    profileLookup = { feedViewModel.profileRepo.get(it) }
                 )
             }
             val threadSetListedIds by feedViewModel.bookmarkSetRepo.allListedEventIds.collectAsState()
@@ -2252,10 +2185,7 @@ fun WispNavHost(
                     onGoToWallet = { navController.navigate(Routes.WALLET) },
                     canPrivateZap = feedViewModel.hasLocalKeypair && hashtagUserHasDmRelays && hashtagRecipientHasDmRelays,
                     recipientPubkey = hashtagZapTarget?.pubkey,
-                    profileLookup = { feedViewModel.profileRepo.get(it) },
-                    // Gallery cards stay Bitcoin-only.
-                    payOptions = rememberPayOptions(feedViewModel.eventRepo, hashtagZapRecipient)
-                        .takeUnless { hashtagZapTarget?.let(::isGalleryEvent) == true }
+                    profileLookup = { feedViewModel.profileRepo.get(it) }
                 )
             }
 
@@ -2276,7 +2206,6 @@ fun WispNavHost(
                         navController.navigate(Routes.COMPOSE)
                     },
                     onZap = { event -> hashtagZapTarget = event },
-                    moneroTips = true,
                     onProfileClick = { pubkey -> navController.navigate("profile/$pubkey") },
                     onNoteClick = { eventId -> navController.navigate("thread/$eventId") },
                     onAddToList = { eventId -> addToListEventId = eventId },
@@ -2408,10 +2337,7 @@ fun WispNavHost(
                     onGoToWallet = { navController.navigate(Routes.WALLET) },
                     canPrivateZap = feedViewModel.hasLocalKeypair && setFeedUserHasDmRelays && setFeedRecipientHasDmRelays,
                     recipientPubkey = setFeedZapTarget?.pubkey,
-                    profileLookup = { feedViewModel.profileRepo.get(it) },
-                    // Gallery cards stay Bitcoin-only.
-                    payOptions = rememberPayOptions(feedViewModel.eventRepo, setFeedZapRecipient)
-                        .takeUnless { setFeedZapTarget?.let(::isGalleryEvent) == true }
+                    profileLookup = { feedViewModel.profileRepo.get(it) }
                 )
             }
 
@@ -2432,7 +2358,6 @@ fun WispNavHost(
                         navController.navigate(Routes.COMPOSE)
                     },
                     onZap = { event -> setFeedZapTarget = event },
-                    moneroTips = true,
                     onProfileClick = { pubkey -> navController.navigate("profile/$pubkey") },
                     onNoteClick = { eventId -> navController.navigate("thread/$eventId") },
                     onAddToList = { eventId -> addToListEventId = eventId },
@@ -2576,8 +2501,7 @@ fun WispNavHost(
                     onGoToWallet = { navController.navigate(Routes.WALLET) },
                     canPrivateZap = feedViewModel.hasLocalKeypair && articleUserHasDmRelays && articleRecipientHasDmRelays,
                     recipientPubkey = articleZapTarget?.pubkey,
-                    profileLookup = { feedViewModel.profileRepo.get(it) },
-                    payOptions = rememberPayOptions(feedViewModel.eventRepo, zapRecipient)
+                    profileLookup = { feedViewModel.profileRepo.get(it) }
                 )
             }
 
@@ -2598,7 +2522,6 @@ fun WispNavHost(
                         navController.navigate(Routes.COMPOSE)
                     },
                     onZap = { event -> articleZapTarget = event },
-                    moneroTips = true,
                     onProfileClick = { pubkey -> navController.navigate("profile/$pubkey") },
                     onNoteClick = { eventId -> navController.navigate("thread/$eventId") },
                     onAddToList = { eventId -> addToListEventId = eventId },
@@ -2790,10 +2713,7 @@ fun WispNavHost(
                     // (the chat host is what's interesting to identify), else
                     // fall back to the post author.
                     recipientPubkey = liveZapRecipientOverride ?: liveZapTarget?.pubkey,
-                    profileLookup = { feedViewModel.profileRepo.get(it) },
-                    // Chat messages only: a stream zap goes to the stream, not a chat author.
-                    payOptions = rememberPayOptions(feedViewModel.eventRepo, zapRecipient)
-                        .takeIf { liveZapATag == null && liveZapRecipientOverride == null }
+                    profileLookup = { feedViewModel.profileRepo.get(it) }
                 )
             }
             val streamActivityEventId = remember(hostPubkey, dTag) {
@@ -2858,8 +2778,6 @@ fun WispNavHost(
                 onMutedWordChanged = { word, wanted -> feedViewModel.setMutedWord(word, wanted) },
                 onUserMuteChanged = { pubkey, wanted -> feedViewModel.setMuted(pubkey, wanted) },
                 safetyPrefs = feedViewModel.safetyPrefs,
-                spamVotes = feedViewModel.spamVotes.votes,
-                onUndoSpamVote = { feedViewModel.undoSpamVote(it) },
                 cachedNetwork = feedViewModel.extendedNetworkRepo.cachedNetwork,
                 isNetworkReady = { feedViewModel.extendedNetworkRepo.isNetworkReady() },
                 onNavigateToSocialGraph = { navController.navigate(Routes.SOCIAL_GRAPH) },
@@ -3087,7 +3005,6 @@ fun WispNavHost(
 
             BookmarksScreen(
                 bookmarkedIds = bookmarkedIds,
-                listHolder = feedViewModel.bookmarksListHolder,
                 eventRepo = feedViewModel.eventRepo,
                 userPubkey = feedViewModel.getUserPubkey(),
                 onBack = { navController.popBackStack() },
@@ -3130,13 +3047,8 @@ fun WispNavHost(
                 feedViewModel.bookmarkSetRepo.getSet(setPubkey, dTag)
             }
 
-            val setListHolder = remember(setPubkey, dTag) {
-                feedViewModel.bookmarkSetListHolder(setPubkey, dTag)
-            }
-
             BookmarkSetScreen(
                 bookmarkSet = bookmarkSet,
-                listHolder = setListHolder,
                 eventRepo = feedViewModel.eventRepo,
                 userPubkey = feedViewModel.getUserPubkey(),
                 isOwnList = isOwnList,
@@ -3156,8 +3068,6 @@ fun WispNavHost(
                 onReact = { event, emoji -> feedViewModel.toggleReaction(event, emoji) },
                 onProfileClick = { pubkey -> navController.navigate("profile/$pubkey") },
                 onRemoveFromSet = if (isOwnList) { eventId ->
-                    // The reader's own removal: show it at once instead of holding the row.
-                    setListHolder.expectChange()
                     feedViewModel.removeNoteFromBookmarkSet(dTag, eventId)
                 } else null,
                 onToggleFollow = { pubkey -> feedViewModel.toggleFollow(pubkey) },
@@ -3367,8 +3277,7 @@ fun WispNavHost(
                     canPrivateZap = feedViewModel.hasLocalKeypair && notifUserHasDmRelays && notifRecipientHasDmRelays,
                     forcePrivate = notifZapTarget?.id?.let { feedViewModel.eventRepo.isPrivate(it) } == true,
                     recipientPubkey = notifZapTarget?.pubkey,
-                    profileLookup = { feedViewModel.profileRepo.get(it) },
-                    payOptions = rememberPayOptions(feedViewModel.eventRepo, notifZapRecipient)
+                    profileLookup = { feedViewModel.profileRepo.get(it) }
                 )
             }
 

@@ -32,12 +32,17 @@ class InterfacePreferences(context: Context) {
 
     private val prefs = context.getSharedPreferences("wisp_settings", Context.MODE_PRIVATE)
 
-    fun getAccentColor(): Int = prefs.getInt("accent_color", 0xFFFF8A3D.toInt())
+    fun getAccentColor(): Int = prefs.getInt("accent_color", 0xFFFF9800.toInt())
     fun setAccentColor(colorInt: Int) = prefs.edit().putInt("accent_color", colorInt).apply()
 
-    /** The classic look: plain gray text, system font, no lantern glow. */
-    fun isOldLook(): Boolean = prefs.getBoolean("old_look", false)
-    fun setOldLook(enabled: Boolean) = prefs.edit().putBoolean("old_look", enabled).apply()
+    /**
+     * Pinket up to 1.9.13 had its own default oranges. An install that saved one goes back to Wisp's; any other
+     * saved color was somebody's choice and stays.
+     */
+    fun dropOldPinketAccent() {
+        val saved = prefs.getInt("accent_color", 0)
+        if (saved == 0xFFFF8A3D.toInt() || saved == 0xFFFF6B5E.toInt()) prefs.edit().remove("accent_color").apply()
+    }
 
     fun isLargeText(): Boolean = prefs.getBoolean("large_text", false)
     fun setLargeText(enabled: Boolean) = prefs.edit().putBoolean("large_text", enabled).apply()
@@ -87,7 +92,7 @@ class InterfacePreferences(context: Context) {
     fun isLiveStreamsHidden(): Boolean = prefs.getBoolean("live_streams_hidden", false)
     fun setLiveStreamsHidden(hidden: Boolean) = prefs.edit().putBoolean("live_streams_hidden", hidden).apply()
 
-    fun isAutoTranslate(): Boolean = prefs.getBoolean("auto_translate", true)
+    fun isAutoTranslate(): Boolean = prefs.getBoolean("auto_translate", false)
     fun setAutoTranslate(enabled: Boolean) = prefs.edit().putBoolean("auto_translate", enabled).apply()
 
     fun isPostUndoTimerEnabled(): Boolean = prefs.getBoolean("post_undo_timer_enabled", true)
@@ -129,19 +134,6 @@ class InterfacePreferences(context: Context) {
     fun getQuickZapMessage(): String = prefs.getString("quick_zap_message", "") ?: ""
     fun setQuickZapMessage(message: String) = prefs.edit().putString("quick_zap_message", message).apply()
 
-    // ── Send sheet memory (Bitcoin / Monero) ───────────────────────────────
-    // The sheet opens on the method used last when the recipient takes more than
-    // one. Only write this when the person actually had a choice.
-
-    fun getLastPayMethod(): PayMethod? = PayMethod.fromKey(prefs.getString("last_pay_method", null))
-    fun setLastPayMethod(method: PayMethod) = prefs.edit().putString("last_pay_method", method.key).apply()
-
-    /** Last Monero amount used, in XMR, or null if none yet. */
-    fun getLastMoneroAmount(): java.math.BigDecimal? =
-        prefs.getString("last_monero_amount", null)?.let { com.wisp.app.util.Monero.parseAmount(it) }
-    fun setLastMoneroAmount(amount: java.math.BigDecimal) =
-        prefs.edit().putString("last_monero_amount", com.wisp.app.util.Monero.formatAmount(amount)).apply()
-
     companion object {
         val postUndoTimerOptions = listOf(5, 10, 15, 20, 30)
         const val QUICK_ZAP_MAX_SATS = 10_000L
@@ -151,18 +143,6 @@ class InterfacePreferences(context: Context) {
          * filter their `OnSharedPreferenceChangeListener` callbacks by it.
          */
         const val KEY_NOTIFICATION_FEED_STYLE = "notification_feed_style"
-    }
-
-    /**
-     * Runs once. The default accent moved from Wisp orange to Pinket's
-     * pinker orange; an install still holding the old default follows it.
-     * Any other stored accent is a choice and stays.
-     */
-    fun migrateBrand() {
-        if (prefs.getInt("accent_version", 0) >= 1) return
-        val e = prefs.edit()
-        if (prefs.getInt("accent_color", 0) == 0xFFFF9800.toInt()) e.remove("accent_color")
-        e.putInt("accent_version", 1).apply()
     }
 
     /** Reset all interface preferences to defaults (called on full logout). */

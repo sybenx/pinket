@@ -90,11 +90,6 @@ fun ActionBar(
     isPrivate: Boolean = false,
     zapEnabled: Boolean = true,
     onZapDisabledTap: () -> Unit = {},
-    /**
-     * The author takes Monero but has no lightning address: show the Monero mark,
-     * no amount, never the zapped color, and long-press does the same as tap.
-     */
-    moneroOnly: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -134,11 +129,8 @@ fun ActionBar(
                     .combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = androidx.compose.material3.ripple(bounded = false, radius = 24.dp),
-                        // Tap sends the plain heart; once reacted, a tap does
-                        // nothing so a stray touch cannot add or undo one.
-                        // Long press opens the emoji picker.
-                        onClick = { if (userReactionEmojis.isEmpty()) onReact("") },
-                        onLongClick = { showEmojiPicker = true }
+                        onClick = { showEmojiPicker = true },
+                        onLongClick = { onReact("") }
                     )
             ) {
                 val displayEmoji = userReactionEmojis.firstOrNull()
@@ -171,7 +163,7 @@ fun ActionBar(
                     resolvedEmojis = resolvedEmojis,
                     unicodeEmojis = unicodeEmojis,
                     onOpenEmojiLibrary = onOpenEmojiLibrary,
-                    onRemoveEmoji = { emojiRemoveCallback?.invoke(it) }
+                    onRemoveEmoji = emojiRemoveCallback
                 )
             }
         }
@@ -179,7 +171,7 @@ fun ActionBar(
             Text(
                 text = likeCount.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (userReactionEmojis.isNotEmpty()) WispThemeColors.hintColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (userReactionEmojis.isNotEmpty()) WispThemeColors.zapColor else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1
             )
         }
@@ -243,12 +235,7 @@ fun ActionBar(
                                 onZapDisabledTap()
                             }
                         },
-                        // Monero-only: long-press does the same as tap. No fired-flag here:
-                        // onClick does not run after a long click, so a set flag would
-                        // swallow the next tap.
-                        onLongClick = if (zapEnabled && moneroOnly) {
-                            { onZap() }
-                        } else if (zapEnabled && onZapLongPress != null) {
+                        onLongClick = if (zapEnabled && onZapLongPress != null) {
                             {
                                 longPressFired.value = true
                                 onZapLongPress()
@@ -258,7 +245,7 @@ fun ActionBar(
             ) {
                 val zapTint = when {
                     !zapEnabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                    hasUserZapped && !moneroOnly -> WispThemeColors.zapColor
+                    hasUserZapped -> WispThemeColors.zapColor
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 if (isZapInProgress) {
@@ -269,13 +256,6 @@ fun ActionBar(
                         contentDescription = stringResource(R.string.cd_zaps),
                         tint = zapTint,
                         modifier = Modifier.size(22.dp)
-                    )
-                } else if (moneroOnly) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_monero),
-                        contentDescription = stringResource(R.string.cd_monero),
-                        tint = zapTint,
-                        modifier = Modifier.size(20.dp)
                     )
                 } else if (useZapBoltIcon) {
                     Icon(
@@ -305,7 +285,7 @@ fun ActionBar(
                 )
             }
         }
-        if (!isZapInProgress && zapSats > 0 && !moneroOnly) {
+        if (!isZapInProgress && zapSats > 0) {
             val context = LocalContext.current
             val fiatPrefs = remember { FiatPreferences.get(context) }
             fiatPrefs.fiatMode.collectAsState().value

@@ -16,7 +16,6 @@ import com.wisp.app.nostr.Nip51
 import com.wisp.app.nostr.Nip57
 import com.wisp.app.nostr.Nip88
 import com.wisp.app.nostr.Nip65
-import com.wisp.app.nostr.NipA3
 import com.wisp.app.nostr.NostrEvent
 import com.wisp.app.nostr.NostrSigner
 import com.wisp.app.nostr.toHex
@@ -84,9 +83,7 @@ class EventRouter(
     /** The active account's own-list store (null before an account is loaded). */
     private val getOwnListStore: () -> OwnListStore? = { null },
     /** A set was hidden or shown again here (a deletion request for it arrived): refresh what is shown. */
-    private val onHiddenSetsChanged: () -> Unit = {},
-    /** One of your lists the wipe guard watches got a new newest version here (from a relay or signed here). */
-    private val onGuardedListApplied: () -> Unit = {}
+    private val onHiddenSetsChanged: () -> Unit = {}
 ) {
     /**
      * IDs of the user's own recent events used to build the notif-replies-etag subscription.
@@ -144,7 +141,6 @@ class EventRouter(
         val myPubkey = getUserPubkey() ?: return
         if (event.pubkey != myPubkey) return
         if (OwnListStore.isAddressable(event.kind)) showAgainIfNewer(event)
-        if (com.wisp.app.repo.ListDrop.guarded(event.kind)) onGuardedListApplied()
         when (event.kind) {
             // Your profile, as the list writer found or signed it (incoming profiles reach the cache the usual way).
             0 -> eventRepo.addEvent(event)
@@ -452,10 +448,6 @@ class EventRouter(
                 Log.d("EventRouter", "Routing kind 3 from sub=$subscriptionId pubkey=${event.pubkey.take(8)}")
                 extendedNetworkRepo.processFollowListEvent(event)
             }
-        } else if (subscriptionId == "extnet-mute") {
-            // Extended network discovery: follows' public mute lists. Collected
-            // directly by ExtendedNetworkRepository; never route into feeds.
-            Unit
         } else if (subscriptionId.startsWith("extnet-rl-")) {
             // Extended network discovery: relay lists — update relay list cache
             if (event.kind == 10002) relayListRepo.updateFromEvent(event)
@@ -755,8 +747,7 @@ class EventRouter(
             Nip51.KIND_MUTE_LIST, Nip51.KIND_SIMPLE_GROUPS, Nip51.KIND_BOOKMARK_LIST,
             Nip51.KIND_PIN_LIST, Blossom.KIND_SERVER_LIST, Nip51.KIND_FOLLOW_SET,
             Nip51.KIND_INTEREST_SET, Nip51.KIND_BOOKMARK_SET, Nip51.KIND_RELAY_SET,
-            Nip51.KIND_FAVORITE_RELAYS, Nip30.KIND_USER_EMOJI_LIST, Nip30.KIND_EMOJI_SET,
-            NipA3.KIND_PAYMENT_TARGETS
+            Nip51.KIND_FAVORITE_RELAYS, Nip30.KIND_USER_EMOJI_LIST, Nip30.KIND_EMOJI_SET
         )
     }
 

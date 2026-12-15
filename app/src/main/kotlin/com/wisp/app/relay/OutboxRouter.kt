@@ -4,7 +4,6 @@ import android.util.Log
 import com.wisp.app.nostr.ClientMessage
 import com.wisp.app.nostr.Filter
 import com.wisp.app.nostr.Nip22
-import com.wisp.app.nostr.NipA3
 import com.wisp.app.repo.RelayListRepository
 
 class OutboxRouter(
@@ -14,12 +13,6 @@ class OutboxRouter(
     private val relayScoreBoard: RelayScoreBoard? = null
 ) {
     companion object {
-        /**
-         * Kinds fetched whenever we fetch a profile: metadata, NIP-38 status, and
-         * NIP-A3 payment targets (so the money button knows about Monero while scrolling).
-         */
-        val PROFILE_KINDS: List<Int> = listOf(0, 30315, NipA3.KIND_PAYMENT_TARGETS)
-
         /**
          * Maximum number of authors per filter in a single REQ.
          * Big relays (damus.io, nos.social) reject requests where total filter items exceed
@@ -49,7 +42,7 @@ class OutboxRouter(
         authors: List<String>,
         templateFilters: List<Filter>,
         limitPerAuthor: Boolean = false
-    ): Int {
+    ) {
         val chunks = authors.chunked(MAX_AUTHORS_PER_FILTER)
         val allFilters = mutableListOf<Filter>()
         for (chunk in chunks) {
@@ -60,7 +53,7 @@ class OutboxRouter(
         }
         val msg = if (allFilters.size == 1) ClientMessage.req(subId, allFilters[0])
         else ClientMessage.req(subId, allFilters)
-        return relayPool.sendToAll(msg)
+        relayPool.sendToAll(msg)
     }
 
     /**
@@ -73,7 +66,7 @@ class OutboxRouter(
         templateFilters: List<Filter>,
         limitPerAuthor: Boolean = false,
         maxRelays: Int = 10
-    ): Int {
+    ) {
         val chunks = authors.chunked(MAX_AUTHORS_PER_FILTER)
         val allFilters = mutableListOf<Filter>()
         for (chunk in chunks) {
@@ -84,7 +77,7 @@ class OutboxRouter(
         }
         val msg = if (allFilters.size == 1) ClientMessage.req(subId, allFilters[0])
         else ClientMessage.req(subId, allFilters)
-        return relayPool.sendToTopRelays(msg, maxRelays)
+        relayPool.sendToTopRelays(msg, maxRelays)
     }
 
     /**
@@ -221,84 +214,43 @@ class OutboxRouter(
     /**
      * Request profiles for [pubkeys] from their known write relays + general relays.
      * Large author lists are chunked to stay within relay filter limits.
-     * Returns how many requests were sent (an upper bound on EOSE replies).
      */
-    fun requestProfiles(subId: String, pubkeys: List<String>): Int {
+    fun requestProfiles(subId: String, pubkeys: List<String>) {
         // Group by write relay and send targeted requests
         val knownPubkeys = pubkeys.filter { relayListRepo.hasRelayList(it) }
         val unknownPubkeys = pubkeys.filter { !relayListRepo.hasRelayList(it) }
-        var sent = 0
 
-        val profileKinds = PROFILE_KINDS
-        // Chunked templates get limit = chunk size, so kind 10133 gets its own filter
-        // rather than competing with kind 0 for that budget.
-        val perAuthorTemplates = listOf(
-            Filter(kinds = listOf(0, 30315)),
-            Filter(kinds = listOf(NipA3.KIND_PAYMENT_TARGETS))
-        )
+        val profileKinds = listOf(0, 30315)
 
         if (knownPubkeys.isNotEmpty()) {
             val relayToAuthors = groupAuthorsByWriteRelay(knownPubkeys)
             for ((relayUrl, relayAuthors) in relayToAuthors) {
                 if (relayUrl.isEmpty()) {
-                    sent += sendChunkedToAll(subId, relayAuthors, perAuthorTemplates, limitPerAuthor = true)
+                    sendChunkedToAll(subId, relayAuthors, listOf(
+                        Filter(kinds = profileKinds)
+                    ), limitPerAuthor = true)
                 } else {
-                    val f = Filter(kinds = profileKinds, authors = relayAuthors, limit = relayAuthors.size * profileKinds.size)
-                    if (relayPool.sendToRelayOrEphemeral(relayUrl, ClientMessage.req(subId, f))) sent++
+                    val f = Filter(kinds = profileKinds, authors = relayAuthors, limit = relayAuthors.size * 2)
+                    relayPool.sendToRelayOrEphemeral(relayUrl, ClientMessage.req(subId, f))
                 }
             }
         }
 
         // Fallback: send unknown pubkeys to top relays + profile indexers
         if (unknownPubkeys.isNotEmpty()) {
-            sent += sendChunkedToTopRelays(subId, unknownPubkeys, perAuthorTemplates, limitPerAuthor = true)
+            sendChunkedToTopRelays(subId, unknownPubkeys, listOf(
+                Filter(kinds = profileKinds)
+            ), limitPerAuthor = true)
             // Also query profile-specialized relays via ephemeral connections
             val chunks = unknownPubkeys.chunked(MAX_AUTHORS_PER_FILTER)
             for (chunk in chunks) {
-                val f = Filter(kinds = profileKinds, authors = chunk, limit = chunk.size * profileKinds.size)
+                val f = Filter(kinds = profileKinds, authors = chunk, limit = chunk.size * 2)
                 val msg = ClientMessage.req(subId, f)
                 for (url in RelayConfig.DEFAULT_INDEXER_RELAYS) {
-                    if (relayPool.sendToRelayOrEphemeral(url, msg)) sent++
+                    relayPool.sendToRelayOrEphemeral(url, msg)
                 }
             }
         }
-        return sent
-    }
-
-    /**
-     * Request only NIP-A3 payment targets (kind 10133) for [pubkeys], routed like
-     * [requestProfiles]. Used for accounts whose profile is already cached.
-     *
-     * Returns how many requests were sent. A relay can get more than one (the same
-     * sub id replaces the earlier one), so this is an upper bound on EOSE replies.
-     */
-    fun requestPayTargets(subId: String, pubkeys: List<String>): Int {
-        val template = listOf(Filter(kinds = listOf(NipA3.KIND_PAYMENT_TARGETS)))
-        val knownPubkeys = pubkeys.filter { relayListRepo.hasRelayList(it) }
-        val unknownPubkeys = pubkeys.filter { !relayListRepo.hasRelayList(it) }
-        var sent = 0
-
-        if (knownPubkeys.isNotEmpty()) {
-            for ((relayUrl, relayAuthors) in groupAuthorsByWriteRelay(knownPubkeys)) {
-                if (relayUrl.isEmpty()) {
-                    sent += sendChunkedToAll(subId, relayAuthors, template, limitPerAuthor = true)
-                } else {
-                    val f = Filter(kinds = listOf(NipA3.KIND_PAYMENT_TARGETS), authors = relayAuthors, limit = relayAuthors.size)
-                    if (relayPool.sendToRelayOrEphemeral(relayUrl, ClientMessage.req(subId, f))) sent++
-                }
-            }
-        }
-        if (unknownPubkeys.isNotEmpty()) {
-            sent += sendChunkedToTopRelays(subId, unknownPubkeys, template, limitPerAuthor = true)
-            for (chunk in unknownPubkeys.chunked(MAX_AUTHORS_PER_FILTER)) {
-                val f = Filter(kinds = listOf(NipA3.KIND_PAYMENT_TARGETS), authors = chunk, limit = chunk.size)
-                val msg = ClientMessage.req(subId, f)
-                for (url in RelayConfig.DEFAULT_INDEXER_RELAYS) {
-                    if (relayPool.sendToRelayOrEphemeral(url, msg)) sent++
-                }
-            }
-        }
-        return sent
     }
 
 
@@ -490,7 +442,7 @@ class OutboxRouter(
             Log.d("OutboxRouter", "requestRelayListsAndProfiles: relay lists fresh, " +
                     "skipping kind 10002 — fetching ${missingProfiles.size} missing profiles only")
             if (missingProfiles.isEmpty()) return null
-            sendChunkedToAll(subId, missingProfiles, listOf(Filter(kinds = listOf(0, NipA3.KIND_PAYMENT_TARGETS))))
+            sendChunkedToAll(subId, missingProfiles, listOf(Filter(kinds = listOf(0))))
             return subId
         }
 
@@ -500,7 +452,7 @@ class OutboxRouter(
                 "${allMissing.size} unique to fetch")
         if (allMissing.isEmpty()) return null
 
-        sendChunkedToAll(subId, allMissing, listOf(Filter(kinds = listOf(0, 10002, NipA3.KIND_PAYMENT_TARGETS))))
+        sendChunkedToAll(subId, allMissing, listOf(Filter(kinds = listOf(0, 10002))))
         return subId
     }
 

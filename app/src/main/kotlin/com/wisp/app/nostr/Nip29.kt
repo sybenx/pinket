@@ -230,5 +230,9 @@ object Nip29 {
     fun inviteLink(relayUrl: String, groupId: String, code: String): String =
         "${inviteLink(relayUrl, groupId)}?code=$code"
 
-    val DEFAULT_GROUP_RELAYS = listOf("wss://chat.wisp.talk")
+    /**
+     * Servers new chat rooms are made on and rooms are discovered from. Empty: chat.wisp.talk is gone and there is
+     * no other home for rooms yet, so creating and discovering are hidden until one is listed here.
+     */
+    val DEFAULT_GROUP_RELAYS = emptyList<String>()
 }

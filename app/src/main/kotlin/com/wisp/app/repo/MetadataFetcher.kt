@@ -25,8 +25,7 @@ class MetadataFetcher(
     private val profileRepo: ProfileRepository,
     private val eventRepo: EventRepository,
     private val scope: CoroutineScope,
-    private val processingContext: CoroutineContext,
-    private val payTargetRepo: PayTargetRepository? = null
+    private val processingContext: CoroutineContext
 ) {
     // Batched profile fetching
     private val pendingProfilePubkeys = mutableSetOf<String>()
@@ -35,13 +34,6 @@ class MetadataFetcher(
     private var profileBatchJob: Job? = null
     private var metaBatchCounter = 0
     private val profileAttempts = mutableMapOf<String, Int>()
-
-    // Batched kind 10133 (payment targets) fetching for accounts whose profile is
-    // already cached, so the profile batch above would skip them.
-    private val pendingPayPubkeys = mutableSetOf<String>()
-    private val inFlightPay = mutableSetOf<String>()
-    private var payBatchJob: Job? = null
-    private var payBatchCounter = 0
 
     // Batched reply count fetching
     private val pendingReplyCountIds = mutableSetOf<String>()
@@ -65,8 +57,6 @@ class MetadataFetcher(
 
     companion object {
         private const val MAX_PROFILE_ATTEMPTS = 2
-        /** Upper bound on waiting for every relay a pay-list lookup went to. */
-        private const val LOOKUP_EOSE_TIMEOUT_MS = 8_000L
         private const val QUOTE_RETRY_MS = 30_000L // retry failed quotes after 30s
     }
 
@@ -102,11 +92,6 @@ class MetadataFetcher(
             pendingProfileRelayHints.clear()
             inFlightProfiles.clear()
         }
-        payBatchJob?.cancel()
-        synchronized(pendingPayPubkeys) {
-            pendingPayPubkeys.clear()
-            inFlightPay.clear()
-        }
         synchronized(pendingReplyCountIds) { pendingReplyCountIds.clear() }
         synchronized(pendingZapCountIds) { pendingZapCountIds.clear() }
         synchronized(pendingOnDemandQuotes) {
@@ -121,7 +106,6 @@ class MetadataFetcher(
         synchronized(fetchedPollVotes) { fetchedPollVotes.clear() }
         synchronized(fetchedZapPollVotes) { fetchedZapPollVotes.clear() }
         metaBatchCounter = 0
-        payBatchCounter = 0
         replyCountBatchCounter = 0
         zapCountBatchCounter = 0
         onDemandQuoteBatchCounter = 0
@@ -165,63 +149,6 @@ class MetadataFetcher(
                     synchronized(pendingProfilePubkeys) { flushProfileBatch() }
                 }
             }
-        }
-    }
-
-    /**
-     * Queue a kind 10133 lookup for [pubkey]. Profile fetches already include kind
-     * 10133, so this is only for accounts whose profile is cached. Skips accounts
-     * looked up recently (see [PayTargetRepository.needsLookup]).
-     */
-    fun addToPendingPayTargets(pubkey: String) {
-        val repo = payTargetRepo ?: return
-        if (!repo.needsLookup(pubkey)) return
-        synchronized(pendingProfilePubkeys) {
-            // A pending/in-flight profile fetch already asks for kind 10133.
-            if (pubkey in pendingProfilePubkeys || pubkey in inFlightProfiles) return
-        }
-        synchronized(pendingPayPubkeys) {
-            if (pubkey in inFlightPay || !pendingPayPubkeys.add(pubkey)) return
-            if (pendingPayPubkeys.size >= 200) {
-                payBatchJob?.cancel()
-                flushPayBatch()
-            } else if (payBatchJob == null || payBatchJob?.isActive != true) {
-                payBatchJob = scope.launch(processingContext) {
-                    delay(150)
-                    synchronized(pendingPayPubkeys) { flushPayBatch() }
-                }
-            }
-        }
-    }
-
-    /** Must be called while holding pendingPayPubkeys lock */
-    private fun flushPayBatch() {
-        if (pendingPayPubkeys.isEmpty()) return
-        val subId = "pay-batch-${payBatchCounter++}"
-        val pubkeys = pendingPayPubkeys.toList()
-        pendingPayPubkeys.clear()
-        inFlightPay.addAll(pubkeys)
-        val generation = relayPool.reconnectGeneration
-        val sent = outboxRouter.requestPayTargets(subId, pubkeys)
-        scope.launch(processingContext) {
-            // Wait for the relays the request went to, not just the first one, so a
-            // list held only by a slower relay still arrives before we close.
-            val eoseCount = subManager.awaitEoseCount(subId, sent, LOOKUP_EOSE_TIMEOUT_MS, generation)
-            subManager.closeSubscription(subId)
-            markLookupDone(pubkeys, eoseCount, generation)
-            synchronized(pendingPayPubkeys) { inFlightPay.removeAll(pubkeys.toSet()) }
-        }
-    }
-
-    /**
-     * Stamps [pubkeys] as looked up only when at least one relay finished
-     * answering and the connection did not reset meanwhile. Otherwise nothing is
-     * stamped, so a later scroll asks again. Accounts whose list arrived were
-     * already stamped by [PayTargetRepository.updateFromEvent].
-     */
-    private fun markLookupDone(pubkeys: List<String>, eoseCount: Int, generation: Long) {
-        if (eoseCount > 0 && relayPool.reconnectGeneration == generation) {
-            payTargetRepo?.markChecked(pubkeys)
         }
     }
 
@@ -441,7 +368,7 @@ class MetadataFetcher(
             outboxRouter.requestProfiles(subId, pubkeys)
         } else {
             // Retry: send to top 10 relays instead of all — most profiles are on major relays
-            val filter = Filter(kinds = OutboxRouter.PROFILE_KINDS, authors = pubkeys, limit = pubkeys.size * OutboxRouter.PROFILE_KINDS.size)
+            val filter = Filter(kinds = listOf(0, 30315), authors = pubkeys, limit = pubkeys.size * 2)
             relayPool.sendToTopRelays(ClientMessage.req(subId, filter), maxRelays = 10)
         }
 
@@ -449,7 +376,7 @@ class MetadataFetcher(
         val hintUrls = relayHints.values.flatten().distinct()
         if (hintUrls.isNotEmpty()) {
             val hintPubkeys = relayHints.keys.toList()
-            val filter = Filter(kinds = OutboxRouter.PROFILE_KINDS, authors = hintPubkeys, limit = hintPubkeys.size * OutboxRouter.PROFILE_KINDS.size)
+            val filter = Filter(kinds = listOf(0, 30315), authors = hintPubkeys, limit = hintPubkeys.size * 2)
             val msg = ClientMessage.req(subId, filter)
             for (url in hintUrls) {
                 relayPool.sendToRelayOrEphemeral(url, msg)
@@ -462,12 +389,6 @@ class MetadataFetcher(
             synchronized(pendingProfilePubkeys) {
                 inFlightProfiles.removeAll(pubkeys.toSet())
             }
-            // Kind 10133 rides along here, but this batch closes on the first EOSE, so
-            // a list on a slower relay can be missed. Lists that arrived were stamped by
-            // PayTargetRepository.updateFromEvent; hand the rest to the pay lookup,
-            // which waits for more relays. The money button asked while this batch was
-            // in flight and was skipped, so nothing else would ask again.
-            pubkeys.forEach(::addToPendingPayTargets)
         }
     }
 

@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import android.content.Intent
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,7 +47,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +73,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Surface
-import com.wisp.app.ui.theme.serifName
 import com.wisp.app.nostr.Nip05
 import com.wisp.app.nostr.toNpub
 import com.wisp.app.nostr.Nip10
@@ -96,7 +93,6 @@ import com.wisp.app.repo.EventRepository
 import com.wisp.app.repo.Nip05Repository
 import com.wisp.app.repo.ZapDetail
 import com.wisp.app.repo.Nip05Status
-import com.wisp.app.repo.LocalTranslationRepository
 import com.wisp.app.repo.TranslationState
 import com.wisp.app.repo.TranslationStatus
 import com.wisp.app.ui.theme.WispThemeColors
@@ -108,15 +104,6 @@ import java.util.Locale
 private val mediaExtensions = setOf("mp4", "mov", "webm", "mp3", "wav", "ogg", "m4a", "flac", "aac", "jpg", "jpeg", "png", "gif", "webp")
 private val mediaMimePrefixes = listOf("video/", "audio/", "image/")
 private val contentUrlRegex = Regex("""https?://\S+""")
-
-/** PostCard's default onTranslate: identifies cards whose screen doesn't wire translation state. */
-private val NoTranslateCallback: () -> Unit = {}
-
-private val translationInProgress = setOf(
-    TranslationStatus.IDENTIFYING_LANGUAGE,
-    TranslationStatus.DOWNLOADING_MODEL,
-    TranslationStatus.TRANSLATING
-)
 
 private fun contentHasMedia(content: String, imetaMap: Map<String, MediaMeta>): Boolean {
     // Check imeta tags for video/audio
@@ -147,12 +134,6 @@ fun PostCard(
     onZapLongPress: (() -> Unit)? = null,
     onZapDisabledTap: () -> Unit = {},
     zapEnabled: Boolean = true,
-    /**
-     * Offer Monero on this card's money button. Set only where the screen's send
-     * sheet also gets the author's pay options (feed, thread, search, hashtag and
-     * set feeds, profile posts, article comments, notifications).
-     */
-    moneroTips: Boolean = false,
     hasUserZapped: Boolean = false,
     likeCount: Int = 0,
     replyCount: Int = 0,
@@ -195,36 +176,16 @@ fun PostCard(
     userZapPollVote: Int? = null,
     onZapPollVote: (Int) -> Unit = {},
     translationState: TranslationState = TranslationState(),
-    onTranslate: () -> Unit = NoTranslateCallback,
+    onTranslate: () -> Unit = {},
     autoTranslate: Boolean = false,
     quoteDepth: Int = 0,
     modifier: Modifier = Modifier,
     showDivider: Boolean = true,
-    startExpanded: Boolean = false,
-    /** Lists of posts (feed, search) pass true: a post flagged as spam shows as one line with "Show". */
-    collapseFlagged: Boolean = false
+    startExpanded: Boolean = false
 ) {
     val displayName = remember(event.pubkey, profile?.displayString) {
         profile?.displayString
             ?: event.pubkey.toNpub().let { "${it.take(12)}...${it.takeLast(4)}" }
-    }
-
-    if (collapseFlagged) {
-        val spam = com.wisp.app.ui.util.LocalSpamActions.current
-        // Decided when the row is composed and again only when your votes change,
-        // so a row never folds or unfolds by itself while you look at it.
-        val votesVersion = spam?.version?.collectAsState()?.value
-        val flagged = remember(event.id, votesVersion) { spam?.isFlagged?.invoke(event) == true }
-        var shownAnyway by rememberSaveable(event.id) { mutableStateOf(false) }
-        if (flagged && !shownAnyway) {
-            CollapsedSpamRow(
-                name = profile?.displayString,
-                showDivider = showDivider,
-                modifier = modifier,
-                onShow = { shownAnyway = true }
-            )
-            return
-        }
     }
 
     val timestamp = remember(event.created_at) {
@@ -239,43 +200,20 @@ fun PostCard(
     val contentWarning = remember(event.id) {
         event.tags.firstOrNull { it.size >= 1 && it[0] == "content-warning" }
     }
-    // Taps in this row survive it scrolling off and back (LazyColumn keeps saveable state per key)
-    var contentRevealed by rememberSaveable(event.id) { mutableStateOf(false) }
+    var contentRevealed by remember { mutableStateOf(false) }
 
     val clientName = remember(event.id) {
         event.tags.firstOrNull { it.size >= 2 && it[0] == "client" }?.get(1)
     }
 
     val hasReactionDetails = reactionDetails.isNotEmpty() || zapDetails.isNotEmpty() || repostDetails.isNotEmpty()
-    var expandedDetails by rememberSaveable(event.id) { mutableStateOf(false) }
-    // Translated posts show the translation in place; the original is a tap away.
-    var showTranslation by rememberSaveable(event.id) { mutableStateOf(true) }
-    val translationRepo = LocalTranslationRepository.current
+    var expandedDetails by remember { mutableStateOf(false) }
+    var showTranslation by remember { mutableStateOf(true) }
 
-    // Translation never resizes a row by itself: the state seen when the row is composed (or the hint
-    // the repository can already promise) is what this composition shows. A result that arrives later
-    // shows the next time the row is composed. A tap in this row switches to the live state.
-    val firstTranslation = remember(event.id) {
-        // Only where the screen shows live translation state (it passes its own onTranslate)
-        if (translationState.status == TranslationStatus.IDLE && event.kind != 30023 &&
-            onTranslate !== NoTranslateCallback
-        ) {
-            translationRepo?.peekHint(event, autoTranslate) ?: translationState
-        } else translationState
-    }
-    var translationTapped by rememberSaveable(event.id) { mutableStateOf(false) }
-    // Work already under way when composed was started by a tap in this row earlier.
-    val translationLive = translationTapped || firstTranslation.status in translationInProgress
-    val shownTranslation = if (translationLive) translationState else firstTranslation
-
-    // Engagement that wasn't there when the row was composed doesn't add lines to it now; the
-    // counts in the action bar still update, and the lines show the next time the row is composed.
-    val repostHeaderAtStart = remember(event.id) { repostPubkeys.isNotEmpty() }
-    val zapBannerAtStart = remember(event.id) { zapDetails.isNotEmpty() }
-
-    // On screen: translate it, or leave a hint, if it isn't in a language you read. Scrolling away cancels.
-    LaunchedEffect(event.id, autoTranslate, translationRepo) {
-        if (event.kind != 30023) translationRepo?.lookAt(event, autoTranslate)
+    LaunchedEffect(event.id, autoTranslate, translationState.status) {
+        if (autoTranslate && translationState.status == TranslationStatus.IDLE) {
+            onTranslate()
+        }
     }
 
     // Wrap content + divider so the divider can run full-width while the
@@ -308,7 +246,7 @@ fun PostCard(
             } else Modifier)
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        if (repostPubkeys.isNotEmpty() && repostHeaderAtStart) {
+        if (repostPubkeys.isNotEmpty()) {
             val maxAvatars = 10
             val displayPubkeys = remember(repostPubkeys) { repostPubkeys.take(maxAvatars) }
             val overflow = repostPubkeys.size - maxAvatars
@@ -415,7 +353,7 @@ fun PostCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = displayName,
-                        style = MaterialTheme.typography.titleMedium.serifName(),
+                        style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -442,11 +380,11 @@ fun PostCard(
                 if (userStatus != null && !Nip10.isReply(event)) {
                     Text(
                         text = userStatus,
-                        // Plain sans in every look: a thin italic serif at reduced alpha was hard to read.
-                        style = MaterialTheme.typography.bodySmall.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                     )
                 }
             }
@@ -455,15 +393,14 @@ fun PostCard(
                     imageVector = Icons.Outlined.VisibilityOff,
                     contentDescription = "Private reply",
                     modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = Color(0xFFFF8C00)
                 )
                 Spacer(Modifier.width(4.dp))
             }
             Text(
                 text = timestamp,
-                // Plain sans at full secondary colour, in every look: times are on every post.
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
             )
             val powBits = remember(event.id) { Nip13.verifyDifficulty(event) }
             if (powBits >= 16) {
@@ -513,19 +450,6 @@ fun PostCard(
                             onClick = {
                                 menuExpanded = false
                                 onBlockAuthor()
-                            }
-                        )
-                    }
-                    // Spam vote, for posts by people you do not follow. Read when the
-                    // menu opens, so it reflects the follow list and votes at that moment.
-                    val spamActions = com.wisp.app.ui.util.LocalSpamActions.current
-                    if (spamActions != null && !isOwnEvent && !isFollowingAuthor && spamActions.canVote(event.pubkey)) {
-                        val votedSpam = spamActions.authorVote(event.pubkey) == com.wisp.app.repo.ReplyGate.OwnVote.SPAM
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (votedSpam) R.string.thread_not_spam else R.string.btn_spam)) },
-                            onClick = {
-                                menuExpanded = false
-                                if (votedSpam) spamActions.markNotSpam(event) else spamActions.markSpam(event)
                             }
                         )
                     }
@@ -599,23 +523,24 @@ fun PostCard(
                             clipboardManager.setText(AnnotatedString(event.toJson()))
                         }
                     )
-                    val translating = shownTranslation.status in translationInProgress
+                    val translating = translationState.status == TranslationStatus.IDENTIFYING_LANGUAGE ||
+                        translationState.status == TranslationStatus.DOWNLOADING_MODEL ||
+                        translationState.status == TranslationStatus.TRANSLATING
                     DropdownMenuItem(
                         text = {
                             Text(
                                 when {
-                                    shownTranslation.status == TranslationStatus.DONE && showTranslation -> stringResource(R.string.translate_show_original)
-                                    shownTranslation.status == TranslationStatus.DONE && !showTranslation -> stringResource(R.string.translate_show_translation)
-                                    shownTranslation.status == TranslationStatus.SAME_LANGUAGE -> stringResource(R.string.translate_same_language)
+                                    translationState.status == TranslationStatus.DONE && showTranslation -> stringResource(R.string.translate_show_original)
+                                    translationState.status == TranslationStatus.DONE && !showTranslation -> stringResource(R.string.translate_show_translation)
+                                    translationState.status == TranslationStatus.SAME_LANGUAGE -> stringResource(R.string.translate_same_language)
                                     else -> stringResource(R.string.translate_translate)
                                 }
                             )
                         },
-                        enabled = !translating && shownTranslation.status != TranslationStatus.SAME_LANGUAGE,
+                        enabled = !translating && translationState.status != TranslationStatus.SAME_LANGUAGE,
                         onClick = {
                             menuExpanded = false
-                            translationTapped = true
-                            if (shownTranslation.status == TranslationStatus.DONE) {
+                            if (translationState.status == TranslationStatus.DONE) {
                                 showTranslation = !showTranslation
                             } else {
                                 onTranslate()
@@ -694,22 +619,6 @@ fun PostCard(
                 contentHasMedia(event.content, imetaMap)
             }
 
-            val bodyContent = if (shownTranslation.status == TranslationStatus.DONE && showTranslation &&
-                shownTranslation.translatedText.isNotEmpty()) shownTranslation.translatedText else event.content
-            if (event.kind != 30023) {
-                TranslationLine(
-                    state = shownTranslation,
-                    showTranslation = showTranslation,
-                    onToggle = { translationTapped = true; showTranslation = !showTranslation },
-                    onTranslateFrom = { code, keep ->
-                        translationTapped = true
-                        showTranslation = true
-                        translationRepo?.translateFrom(event, code, keep)
-                    },
-                    onPickerShown = { translationRepo?.pickerShown(event.id) }
-                )
-            }
-
             if (event.kind == 30023) {
                 ArticlePreviewCard(
                     event = event,
@@ -718,7 +627,7 @@ fun PostCard(
                 )
             } else if (hasMedia) {
                 RichContent(
-                    content = bodyContent,
+                    content = event.content,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     emojiMap = emojiMap,
@@ -731,18 +640,29 @@ fun PostCard(
                     quoteDepth = quoteDepth
                 )
             } else {
-                // Collapsible content with max height (~1 viewport). Whether it overflows (and so
-                // gets the button) is decided in the same measure pass, so the button never appears
-                // a frame after the text.
+                // Collapsible content with max height (~1 viewport)
                 val collapsedMaxHeight = 500.dp
-                var contentExpanded by rememberSaveable(event.id) { mutableStateOf(startExpanded) }
+                var contentExpanded by remember { mutableStateOf(startExpanded) }
+                var contentExceedsMax by remember { mutableStateOf(false) }
+                val density = LocalDensity.current
 
-                CappedContent(
-                    cap = collapsedMaxHeight,
-                    expanded = contentExpanded,
-                    content = {
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .then(
+                                if (!contentExpanded) Modifier.heightIn(max = collapsedMaxHeight) else Modifier
+                            )
+                            .clipToBounds()
+                            .onGloballyPositioned { coordinates ->
+                                if (!contentExpanded) {
+                                    val maxPx = with(density) { collapsedMaxHeight.toPx() }
+                                    contentExceedsMax = coordinates.size.height >= maxPx.toInt()
+                                }
+                            },
+                        contentAlignment = Alignment.TopStart
+                    ) {
                         RichContent(
-                            content = bodyContent,
+                            content = event.content,
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             emojiMap = emojiMap,
@@ -753,11 +673,13 @@ fun PostCard(
                             noteActions = noteActions,
                             quoteDepth = quoteDepth
                         )
-                    },
-                    fade = {
-                        // Gradient fade overlay when collapsed and content overflows
+                    }
+
+                    // Gradient fade overlay when collapsed and content overflows
+                    if (contentExceedsMax && !contentExpanded) {
                         Box(
                             modifier = Modifier
+                                .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .height(80.dp)
                                 .background(
@@ -769,18 +691,21 @@ fun PostCard(
                                     )
                                 )
                         )
-                    },
-                    toggle = {
-                        // A post that opens in full (the one a thread was opened on) has no button.
-                        if (!startExpanded) TextButton(onClick = { contentExpanded = !contentExpanded }) {
-                            Text(
-                                text = if (contentExpanded) stringResource(R.string.translate_show_less) else stringResource(R.string.translate_show_more),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
                     }
-                )
+                }
+
+                if (contentExceedsMax) {
+                    TextButton(
+                        onClick = { contentExpanded = !contentExpanded },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text(
+                            text = if (contentExpanded) stringResource(R.string.translate_show_less) else stringResource(R.string.translate_show_more),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
 
             // Hide button to re-collapse CW content
@@ -795,6 +720,73 @@ fun PostCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            // Inline translation display
+            when (translationState.status) {
+                TranslationStatus.IDENTIFYING_LANGUAGE,
+                TranslationStatus.DOWNLOADING_MODEL,
+                TranslationStatus.TRANSLATING -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 1.5.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = when (translationState.status) {
+                                TranslationStatus.IDENTIFYING_LANGUAGE -> stringResource(R.string.translate_detecting_language)
+                                TranslationStatus.DOWNLOADING_MODEL -> stringResource(R.string.translate_downloading_model)
+                                else -> stringResource(R.string.translate_translating)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                TranslationStatus.DONE -> {
+                    if (showTranslation) {
+                        Column(modifier = Modifier.padding(top = 4.dp)) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                thickness = 0.5.dp
+                            )
+                            Text(
+                                text = stringResource(R.string.translate_translated_from, translationState.sourceLanguage),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                            )
+                            val emojiMap = remember(event.id) { Nip30.parseEmojiTags(event) }
+                            val imetaMap = remember(event.id) { parseImetaTags(event.tags) }
+                            RichContent(
+                                content = translationState.translatedText,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                emojiMap = emojiMap,
+                                imetaMap = imetaMap,
+                                eventRepo = eventRepo,
+                                onProfileClick = onNavigateToProfile,
+                                onNoteClick = onQuotedNoteClick,
+                                noteActions = noteActions,
+                                quoteDepth = quoteDepth
+                            )
+                        }
+                    }
+                }
+                TranslationStatus.ERROR -> {
+                    Text(
+                        text = translationState.errorMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
+                else -> {}
             }
 
             // Poll section
@@ -819,7 +811,7 @@ fun PostCard(
             }
 
             // Top zapper banner
-            if (zapDetails.isNotEmpty() && zapBannerAtStart) {
+            if (zapDetails.isNotEmpty()) {
                 val topZap = remember(zapDetails) {
                     zapDetails.maxByOrNull { it.sats }
                 }
@@ -845,8 +837,6 @@ fun PostCard(
 
         val canSign = LocalCanSign.current
         if (canSign) {
-            // The button shows what the author accepts, never the viewer's habits.
-            val moneroOnly = rememberMoneroOnly(eventRepo.takeIf { moneroTips }, event.pubkey)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ActionBar(
                     onReply = onReply,
@@ -878,7 +868,6 @@ fun PostCard(
                     // `zapEnabled` short-circuit in ActionBar).
                     zapEnabled = zapEnabled && !isOwnEvent,
                     onZapDisabledTap = onZapDisabledTap,
-                    moneroOnly = moneroOnly,
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
@@ -1021,20 +1010,8 @@ private fun PollSection(
                     }
                 }
             }
-            // Reserve the results' "N votes" line so switching to results doesn't add height
-            ReservedPollLine(topPadding = 4.dp)
         }
     }
-}
-
-/** An invisible line the height of a poll's summary line, so results mode doesn't grow the row. */
-@Composable
-private fun ReservedPollLine(topPadding: androidx.compose.ui.unit.Dp) {
-    Text(
-        text = " ",
-        style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier.padding(top = topPadding)
-    )
 }
 
 @Composable
@@ -1048,7 +1025,6 @@ private fun PollOptionRow(
         shape = RoundedCornerShape(8.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer
                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
@@ -1201,12 +1177,6 @@ private fun ZapPollSection(
                     onClick = { onVote(option.index) }
                 )
             }
-            // Reserve the results' total and min/max lines so switching to results doesn't add height
-            ReservedPollLine(topPadding = 4.dp)
-            val hasConstraint = remember(event.id) {
-                Nip69.parseValueMinimum(event) != null || Nip69.parseValueMaximum(event) != null
-            }
-            if (hasConstraint) ReservedPollLine(topPadding = 2.dp)
         }
     }
 }
@@ -1409,7 +1379,7 @@ internal fun Nip05Badge(
     nip05Repo: Nip05Repository?,
     onClick: (() -> Unit)? = null,
     maxLines: Int = 1,
-    verifiedTint: Color = WispThemeColors.hintColor,
+    verifiedTint: Color = MaterialTheme.colorScheme.primary,
     iconLeading: Boolean = false,
     /** When false, render only the verification icon — no handle text. The handle itself
      *  is reserved for the profile screen; everywhere else (feed, threads, comments) just
@@ -1526,37 +1496,5 @@ internal fun Nip05Badge(
                 )
             }
         }
-    }
-}
-
-/** One line standing in for a post that is folded away as spam. "Show" opens it in place. */
-@Composable
-internal fun CollapsedSpamRow(
-    name: String?,
-    showDivider: Boolean,
-    modifier: Modifier = Modifier,
-    onShow: () -> Unit
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp)
-        ) {
-            Text(
-                text = if (name != null) stringResource(R.string.spam_collapsed_from, name)
-                else stringResource(R.string.spam_collapsed),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onShow) {
-                Text(stringResource(R.string.spam_collapsed_show), style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        if (showDivider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
     }
 }

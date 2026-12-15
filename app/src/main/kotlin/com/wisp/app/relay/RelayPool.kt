@@ -750,8 +750,7 @@ class RelayPool(private var prefs: SharedPreferences? = null) {
         }
     }
 
-    /** Sends [message] to every persistent relay. Returns how many it was sent to. */
-    fun sendToAll(message: String): Int {
+    fun sendToAll(message: String) {
         val subId = extractSubId(message)
         var sentCount = 0
         for (relay in relays) {
@@ -767,7 +766,6 @@ class RelayPool(private var prefs: SharedPreferences? = null) {
             logSubStart(subId, message)
             Log.d("RLC", "[Pool] sendToAll sub=$subId → $sentCount relays")
         }
-        return sentCount
     }
 
     /** Mark which relay URLs are the user's own pinned relays (from NIP-65). */
