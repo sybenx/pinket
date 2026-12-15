@@ -29,6 +29,12 @@ class FollowerLookupTest {
         assertEquals(2, FollowerLookup.result(me, rows, listOf(stats("""{"followers_count":1}"""))).total)
     }
 
+    @Test fun countingAsksOnlyForTheStats() {
+        val r = FollowerLookup.requests(me, people = false)
+        assertEquals(1, r.size); assertTrue("user_profile" in r[0])
+        assertEquals(2, FollowerLookup.requests(me).size)
+    }
+
     @Test fun nobodyFollowsIsAnAnswer() {
         val r = FollowerLookup.result(me, emptyList(), listOf(stats("""{"followers_count":0}""")))
         assertTrue(r.profiles.isEmpty()); assertEquals(0, r.total)

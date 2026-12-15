@@ -394,7 +394,7 @@
     <string name="onboarding_quick_follow">Seguir rápido</string>
     <string name="onboarding_long_press_hint">Pressione e segure qualquer foto de perfil para seguir ou deixar de seguir</string>
     <string name="onboarding_try_it">Experimente — pressione e segure a imagem acima</string>
-    <string name="onboarding_lightning_wallet_info">Para enviar zaps, conecte sua carteira Lightning na tela da Carteira. Você pode fazer isso a qualquer momento.</string>
+    <string name="onboarding_lightning_wallet_info">Para dar gorjetas em bitcoin (zaps), conecte sua carteira na tela da Carteira. Você pode fazer isso a qualquer momento.</string>
     <string name="onboarding_setting_things_up">Configurando</string>
     <string name="onboarding_youre_all_set">Tudo pronto!</string>
     <string name="onboarding_mapping_graph">Mapeando seu grafo social…</string>

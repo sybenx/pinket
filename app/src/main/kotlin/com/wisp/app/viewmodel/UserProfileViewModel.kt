@@ -192,6 +192,11 @@ class UserProfileViewModel(app: Application) : AndroidViewModel(app) {
         _followersLoading.value = false
         profileFollowersJob?.cancel()
         _followersLoading.value = false
+        followerCountJob?.cancel()
+        followerCountJob = viewModelScope.launch {
+            val n = FollowerLookup.count(pubkey)
+            if (targetPubkey == pubkey && _followerTotal.value == null) _followerTotal.value = n
+        }
         _galleryPosts.value = emptyList()
         _groups.value = emptyList()
         _groupsLoading.value = false
@@ -630,6 +635,8 @@ class UserProfileViewModel(app: Application) : AndroidViewModel(app) {
         if (mode == ProfileSortMode.TOP) loadTopNotes()
     }
 
+    private var followerCountJob: kotlinx.coroutines.Job? = null
+
     fun loadFollowers() {
         if (_followersLoading.value || _followers.value.isNotEmpty()) return
         val pubkey = targetPubkey
@@ -640,7 +647,7 @@ class UserProfileViewModel(app: Application) : AndroidViewModel(app) {
             val found = FollowerLookup.fetch(pubkey)
             if (targetPubkey != pubkey) return@launch
             _followers.value = found?.profiles.orEmpty()
-            _followerTotal.value = found?.total
+            _followerTotal.value = found?.total ?: _followerTotal.value
             _followersFailed.value = found == null
             _followersLoading.value = false
         }

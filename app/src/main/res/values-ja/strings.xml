@@ -394,7 +394,7 @@
     <string name="onboarding_quick_follow">クイックフォロー</string>
     <string name="onboarding_long_press_hint">プロフィール写真をロングプレスするとフォロー/フォロー解除できます</string>
     <string name="onboarding_try_it">試してみよう— 上記の画像をロングプレス</string>
-    <string name="onboarding_lightning_wallet_info">サップを送るには、ウォレット画面でLightningウォレットを接続してください。いつでも設定できます。</string>
+    <string name="onboarding_lightning_wallet_info">ビットコインでチップ（サップ）を送るには、ウォレット画面でウォレットを接続してください。いつでも設定できます。</string>
     <string name="onboarding_setting_things_up">設定中</string>
     <string name="onboarding_youre_all_set">準備完了！</string>
     <string name="onboarding_mapping_graph">ソーシャルグラフをマッピング中…</string>

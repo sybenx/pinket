@@ -394,7 +394,7 @@
     <string name="onboarding_quick_follow">Suivi rapide</string>
     <string name="onboarding_long_press_hint">Appuyez longuement sur n\'importe quelle photo de profil pour suivre ou ne plus suivre</string>
     <string name="onboarding_try_it">Essayez — appuyez longuement sur l\'image ci-dessus</string>
-    <string name="onboarding_lightning_wallet_info">Pour envoyer des zaps, connectez votre portefeuille Lightning depuis l\'écran Portefeuille. Vous pouvez le faire à tout moment.</string>
+    <string name="onboarding_lightning_wallet_info">Pour donner des pourboires en bitcoin (zaps), connectez votre portefeuille depuis l\'écran Portefeuille. Vous pouvez le faire à tout moment.</string>
     <string name="onboarding_setting_things_up">Configuration en cours</string>
     <string name="onboarding_youre_all_set">Vous êtes prêt !</string>
     <string name="onboarding_mapping_graph">Cartographie de votre graphe social…</string>

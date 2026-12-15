@@ -32,12 +32,19 @@ object FollowerLookup {
     /** Null when no server answered, which is not the same as having no followers. */
     suspend fun fetch(pubkey: String): Result? {
         if (!HEX.matches(pubkey)) return null
-        for (server in SERVERS) ask(server, pubkey)?.let { return it }
+        for (server in SERVERS) ask(server, pubkey, people = true)?.let { return it }
         return null
     }
 
-    internal fun requests(pubkey: String): List<String> = listOf(
-        """["REQ","followers",{"cache":["user_followers",{"pubkey":"$pubkey","limit":$LIMIT}]}]""",
+    /** Just how many people follow them: a few hundred bytes, cheap enough for every profile opened. */
+    suspend fun count(pubkey: String): Int? {
+        if (!HEX.matches(pubkey)) return null
+        for (server in SERVERS) ask(server, pubkey, people = false)?.let { return it.total }
+        return null
+    }
+
+    internal fun requests(pubkey: String, people: Boolean = true): List<String> = listOfNotNull(
+        if (people) """["REQ","followers",{"cache":["user_followers",{"pubkey":"$pubkey","limit":$LIMIT}]}]""" else null,
         """["REQ","stats",{"cache":["user_profile",{"pubkey":"$pubkey"}]}]"""
     )
 
@@ -56,12 +63,12 @@ object FollowerLookup {
         return Result(profiles, total?.coerceAtLeast(profiles.size))
     }
 
-    private suspend fun ask(server: String, pubkey: String): Result? {
+    private suspend fun ask(server: String, pubkey: String, people: Boolean): Result? {
         val inbox = Channel<RelayMessage?>(Channel.UNLIMITED)
         val ws = HttpClientFactory.getGeneralClient().newWebSocket(
             Request.Builder().url(server).build(),
             object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) { requests(pubkey).forEach(webSocket::send) }
+                override fun onOpen(webSocket: WebSocket, response: Response) { requests(pubkey, people).forEach(webSocket::send) }
                 override fun onMessage(webSocket: WebSocket, text: String) { inbox.trySend(parse(text) ?: return) }
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { inbox.trySend(null) }
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { inbox.trySend(null) }
@@ -70,14 +77,15 @@ object FollowerLookup {
         val followers = mutableListOf<NostrEvent>()
         val stats = mutableListOf<NostrEvent>()
         var gotFollowers = false
+        var gotStats = false
         try {
             withTimeoutOrNull(TIMEOUT_MS) {
-                val waiting = mutableSetOf("followers", "stats")
+                val waiting = if (people) mutableSetOf("followers", "stats") else mutableSetOf("stats")
                 while (waiting.isNotEmpty()) {
                     when (val msg = inbox.receive() ?: break) {
                         is RelayMessage.EventMsg -> if (msg.subscriptionId == "followers") followers += msg.event else stats += msg.event
                         is RelayMessage.Eose -> {
-                            if (msg.subscriptionId == "followers") gotFollowers = true
+                            if (msg.subscriptionId == "followers") gotFollowers = true else gotStats = true
                             waiting -= msg.subscriptionId
                         }
                         is RelayMessage.Closed -> waiting -= msg.subscriptionId
@@ -88,7 +96,10 @@ object FollowerLookup {
         } finally {
             ws.cancel()
         }
-        return if (gotFollowers) result(pubkey, followers, stats) else null
+        return when {
+            people -> if (gotFollowers) result(pubkey, followers, stats) else null
+            else -> if (gotStats) result(pubkey, emptyList(), stats) else null
+        }
     }
 
     /** The stats reply is unsigned and has no id, which [RelayMessage.parse] may refuse, so it is read here. */
