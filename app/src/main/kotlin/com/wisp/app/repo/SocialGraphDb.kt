@@ -29,6 +29,14 @@ class SocialGraphDb(private val context: Context, initialPubkeyHex: String? = nu
             db.execSQL("CREATE INDEX idx_followed_by_pubkey ON followed_by(pubkey)")
         }
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+
+        /**
+         * Pinket 1.9.13 and older wrote this file at version 3 (extra tables
+         * for mutes and spam votes). followed_by is the same in every version,
+         * so open it as it is instead of letting SQLiteOpenHelper throw,
+         * which crashed the app on every profile open after updating.
+         */
+        override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
     }
 
     @Volatile private var helper: InternalHelper =
