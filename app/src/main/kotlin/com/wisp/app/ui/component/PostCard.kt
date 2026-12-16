@@ -618,8 +618,9 @@ fun PostCard(
             }
         } else {
             // Normal content display
-            val emojiMap = remember(event.id) { Nip30.parseEmojiTags(event) }
-            val imetaMap = remember(event.id) { parseImetaTags(event.tags) }
+            val tagMaps = remember(event.id) { ParsedContentCache.tagMaps(event) }
+            val emojiMap = tagMaps.emoji
+            val imetaMap = tagMaps.imeta
             // Skip collapsible behavior for posts with video/audio — height
             // constraints distort media sizing. Only truncate text-heavy posts.
             val hasMedia = remember(event.content, imetaMap) {
@@ -768,8 +769,9 @@ fun PostCard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                             )
-                            val emojiMap = remember(event.id) { Nip30.parseEmojiTags(event) }
-                            val imetaMap = remember(event.id) { parseImetaTags(event.tags) }
+                            val tagMaps = remember(event.id) { ParsedContentCache.tagMaps(event) }
+                            val emojiMap = tagMaps.emoji
+                            val imetaMap = tagMaps.imeta
                             RichContent(
                                 content = translationState.translatedText,
                                 style = MaterialTheme.typography.bodyLarge,

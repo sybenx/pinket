@@ -489,6 +489,29 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         else if (type == FeedType.RELAY || type == FeedType.TRENDING) relay else main
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Feed posts whose text has been parsed in the background already, by id. */
+    private val prewarmedIds = android.util.LruCache<String, Boolean>(3000)
+
+    init {
+        // Parse each post's text, links, pictures, mentions and emoji in the background as it
+        // reaches the feed, newest first, so a post scrolling into view reads the result
+        // instead of parsing on the main thread (see ParsedContentCache).
+        viewModelScope.launch(Dispatchers.Default) {
+            feed.collectLatest { events ->
+                for (event in events) {
+                    if (event.kind == 30023 || prewarmedIds.get(event.id) != null) continue
+                    try {
+                        com.wisp.app.ui.component.ParsedContentCache.prewarm(event)
+                    } catch (e: Exception) {
+                        Log.w("FeedVM", "Background parse failed for ${event.id}", e)
+                    }
+                    prewarmedIds.put(event.id, true)
+                    kotlinx.coroutines.yield()
+                }
+            }
+        }
+    }
+
     val liveNowStreams: StateFlow<List<com.wisp.app.repo.LiveStream>> = liveStreamRepo.liveStreams
         .map { streams ->
             streams.values

@@ -713,7 +713,8 @@ fun RichContent(
     quoteDepth: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    val segments = remember(content, emojiMap, imetaMap, plainLinks) { parseContent(content.trimEnd('\n', '\r'), emojiMap, imetaMap, trimBlankLines = !plainLinks) }
+    // Usually already parsed in the background as the post reached the feed; parsed here (and kept) otherwise.
+    val segments = remember(content, emojiMap, imetaMap, plainLinks) { ParsedContentCache.segments(content, emojiMap, imetaMap, plainLinks) }
     // Click handlers are read through updated-state refs so the memoized
     // AnnotatedStrings below never need rebuilding when only handler identities change.
     val curHashtagClick = rememberUpdatedState(onHashtagClick ?: noteActions?.onHashtagClick)
