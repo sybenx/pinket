@@ -34,12 +34,15 @@ class KeyRepository(private val context: Context) {
         .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
         .build()
 
-    private val encPrefs: SharedPreferences = EncryptedSharedPreferences.create(
-        context,
+    private val encPrefs: SharedPreferences = CachedSharedPreferences(
         "wisp_keys",
-        masterKey,
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        EncryptedSharedPreferences.create(
+            context,
+            "wisp_keys",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
     )
 
     private var prefs: SharedPreferences =

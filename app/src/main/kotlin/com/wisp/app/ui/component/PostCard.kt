@@ -1,5 +1,7 @@
 package com.wisp.app.ui.component
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -373,10 +375,15 @@ fun PostCard(
                     }
                 }
                 // NIP-38: user status (hide on replies to reduce clutter)
-                val statusVersion by eventRepo?.statusVersion?.collectAsState() ?: remember { mutableIntStateOf(0) }
-                val userStatus = remember(statusVersion, event.pubkey) {
-                    eventRepo?.getUserStatus(event.pubkey)
-                }
+                // Only this author's status recomposes the header; a status event for
+                // anyone else no longer redraws every visible post.
+                val userStatusState = remember(eventRepo, event.pubkey) {
+                    eventRepo?.statusVersion
+                        ?.map { eventRepo.getUserStatus(event.pubkey) }
+                        ?.distinctUntilChanged()
+                        ?: kotlinx.coroutines.flow.flowOf(null)
+                }.collectAsState(initial = eventRepo?.getUserStatus(event.pubkey))
+                val userStatus = userStatusState.value
                 if (userStatus != null && !Nip10.isReply(event)) {
                     Text(
                         text = userStatus,
@@ -1391,10 +1398,14 @@ internal fun Nip05Badge(
     LaunchedEffect(nip05Repo, pubkey, nip05) {
         nip05Repo?.checkOrFetch(pubkey, nip05)
     }
-    val version = nip05Repo?.version?.collectAsState()
-    // Read .value to ensure Compose tracks this state
-    val v = version?.value ?: 0
-    val status = if (v >= 0) nip05Repo?.getStatus(pubkey) else null
+    // Only this person's check recomposes the badge; checks finishing for other
+    // authors (constant while scrolling) no longer redraw every badge on screen.
+    val status by remember(nip05Repo, pubkey) {
+        nip05Repo?.version
+            ?.map { nip05Repo.getStatus(pubkey) }
+            ?.distinctUntilChanged()
+            ?: kotlinx.coroutines.flow.flowOf(null)
+    }.collectAsState(initial = nip05Repo?.getStatus(pubkey))
     val isImpersonator = status == Nip05Status.IMPERSONATOR
     val isError = status == Nip05Status.ERROR
     val textColor = when {

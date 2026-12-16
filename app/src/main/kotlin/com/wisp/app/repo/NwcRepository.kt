@@ -1,6 +1,7 @@
 package com.wisp.app.repo
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -489,11 +490,17 @@ class NwcRepository(private val context: Context, private val relayPool: RelayPo
         pendingRequests.clear()
     }
 
-    private fun createEncPrefs(pubkeyHex: String?) = EncryptedSharedPreferences.create(
-        context,
-        if (pubkeyHex != null) "wisp_nwc_$pubkeyHex" else "wisp_nwc",
-        masterKey,
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
+    private fun createEncPrefs(pubkeyHex: String?): SharedPreferences {
+        val name = if (pubkeyHex != null) "wisp_nwc_$pubkeyHex" else "wisp_nwc"
+        return CachedSharedPreferences(
+            name,
+            EncryptedSharedPreferences.create(
+                context,
+                name,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        )
+    }
 }

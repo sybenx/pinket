@@ -147,6 +147,7 @@ import com.wisp.app.ui.component.FollowButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -210,7 +211,6 @@ fun FeedScreen(
     // specific event/author), NOT here — collecting global counters at screen level
     // recomposes every visible card on every reaction, zap, or profile event.
     val followList by viewModel.contactRepo.followList.collectAsState()
-    val statusVersion by viewModel.eventRepo.statusVersion.collectAsState()
     val connectedCount by viewModel.relayPool.connectedCount.collectAsState()
     val liveNowStreams by viewModel.liveNowStreams.collectAsState()
     val listState = rememberLazyListState()
@@ -228,6 +228,13 @@ fun FeedScreen(
         }
     }
     val userPubkey = viewModel.getUserPubkey()
+    // The drawer shows only the user's own status: follow that alone so a status
+    // event from anyone else does not recompose the whole feed screen.
+    val ownStatus by remember(viewModel, userPubkey) {
+        viewModel.eventRepo.statusVersion
+            .map { userPubkey?.let { viewModel.eventRepo.getUserStatus(it) } }
+            .distinctUntilChanged()
+    }.collectAsState(initial = userPubkey?.let { viewModel.eventRepo.getUserStatus(it) })
     val selectedList by viewModel.selectedList.collectAsState()
     val trendingWindow by viewModel.trendingWindow.collectAsState()
     val trendingMode by viewModel.trendingMode.collectAsState()
@@ -713,7 +720,7 @@ fun FeedScreen(
                 walletConfigured = walletConfigured,
                 walletBalanceMsats = walletBalanceMsats,
                 isWatchOnly = isWatchOnly,
-                userStatus = statusVersion.let { userPubkey?.let { viewModel.eventRepo.getUserStatus(it) } },
+                userStatus = ownStatus,
                 onUpdateStatus = { status ->
                     viewModel.publishUserStatus(status)
                 },
